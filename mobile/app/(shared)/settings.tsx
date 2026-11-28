@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useThemeStore, type ThemeMode } from '@/theme/ThemeProvider';
 import { useTheme } from '@/theme/ThemeProvider';
+import { dangerText } from '@/theme/tokens';
 import { useT } from '@/i18n';
 import type { Locale } from '@/types';
 
@@ -32,6 +33,14 @@ export default function Settings() {
   return (
     <Screen scroll>
       <Header showBack title={t('settings.title')} />
+
+      <Text variant="caption" tone="muted" style={{ marginBottom: 10, marginLeft: 4 }}>
+        {t('set.account')}
+      </Text>
+      <Card padded={false} style={{ marginBottom: 22 }}>
+        <LinkRow icon="lock" label={t('edit.changePassword')} first onPress={() => router.push('/(shared)/change-password')} />
+        <LinkRow icon="trash" label={t('edit.deleteAccount')} danger onPress={() => router.push('/(shared)/delete-account')} />
+      </Card>
 
       <Text variant="caption" tone="muted" style={{ marginBottom: 10, marginLeft: 4 }}>
         {t('settings.appearance')}
@@ -106,14 +115,20 @@ function ToggleRow({ icon, label, value, onChange, first }: { icon: IconName; la
   );
 }
 
-function LinkRow({ icon, label, first, onPress }: { icon: IconName; label: string; first?: boolean; onPress?: () => void }) {
-  const { colors } = useTheme();
+function LinkRow({ icon, label, first, danger, onPress }: { icon: IconName; label: string; first?: boolean; danger?: boolean; onPress?: () => void }) {
+  const { colors, isDark } = useTheme();
+  const tint = danger ? dangerText(isDark) : colors.tint;
   return (
-    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderTopWidth: first ? 0 : 1, borderTopColor: colors.border }}>
-      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={18} color={colors.tint} />
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderTopWidth: first ? 0 : 1, borderTopColor: colors.border }}
+    >
+      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: danger ? tint + '15' : colors.surface2, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={18} color={tint} />
       </View>
-      <Text variant="bodyMedium" style={{ flex: 1 }}>
+      <Text variant="bodyMedium" style={{ flex: 1, color: danger ? tint : undefined }}>
         {label}
       </Text>
       <Icon name="chevron-right" size={18} color={colors.muted} />

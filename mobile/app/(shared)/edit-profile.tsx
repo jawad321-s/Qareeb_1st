@@ -19,19 +19,20 @@ import { config } from '@/lib/config';
 import { qk } from '@/lib/queryClient';
 import { displayPhone } from '@/lib/phone';
 import { useTheme } from '@/theme/ThemeProvider';
-import { dangerText, radius } from '@/theme/tokens';
+import { radius } from '@/theme/tokens';
 import { useT } from '@/i18n';
 
 const NAME_MIN = 2;
 const BIO_MIN = 10;
 
 /**
- * Edit profile, the same screen for customers and artisans: photo, name, the
- * phone number (shown, not editable) and the password. Artisans also edit the
- * "About" text customers read on their public profile.
+ * Edit profile, the same screen for customers and artisans: photo, name and
+ * the phone number (shown, not editable). Artisans also edit the "About" text
+ * customers read on their public profile. Changing the password and deleting
+ * the account are in Settings, under Account.
  */
 export default function EditProfile() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -134,8 +135,6 @@ export default function EditProfile() {
           />
         )}
         <Button label={t('common.save')} onPress={save} loading={saving} disabled={!nameOk || !bioOk} style={{ marginTop: 8 }} />
-        <Button label={t('edit.changePassword')} variant="ghost" iconLeft="lock" onPress={() => router.push('/(shared)/change-password')} />
-        <Button label={t('edit.deleteAccount')} variant="ghost" iconLeft="trash" accent={{ gradient: [dangerText(isDark), dangerText(isDark), dangerText(isDark)], tint: dangerText(isDark) }} onPress={() => router.push('/(shared)/delete-account')} />
       </View>
     </Screen>
   );

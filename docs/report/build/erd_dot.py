@@ -2,8 +2,9 @@
 """Draws the complete ERD (diagrams/22-erd-full.mmd) with Graphviz.
 
 The Mermaid file stays the one source: this script reads its entities and
-relationships and writes a Graphviz version with crow's-foot ends, laid out on
-a fixed grid (LAYOUT below) so the picture fits a landscape page.
+relationships and writes a Graphviz version. Each line is marked 1 on the
+"one" side and ∞ on the "many" side (NOTATION = 'one-many', the default in
+erd_layout.py), or with crow's-foot ends (NOTATION = 'crowsfoot').
 
 Usage:  python3 erd_dot.py ../diagrams/22-erd-full.mmd ../diagrams/22-erd-full
         -> 22-erd-full.dot, .svg, .png (and .pdf)
@@ -46,6 +47,9 @@ for line in text.splitlines():
 # Crow's-foot ends; Graphviz draws the first shape next to the entity.
 LEFT = {'||': 'teetee', '|o': 'teeodot', '}o': 'crowodot', '}|': 'crowtee'}
 RIGHT = {'||': 'teetee', 'o|': 'teeodot', 'o{': 'crowodot', '|{': 'crowtee'}
+# 1 / ∞ ends: "many" when the Mermaid end has { or }, else "one".
+def one_many(end):
+    return '∞' if ('{' in end or '}' in end) else '1'
 
 # Sub-collections: shown under the name instead of as a column.
 def parent_note(attrs):
@@ -64,45 +68,79 @@ def label(name, attrs):
     for i, (typ, attr, key, _) in enumerate(attrs):
         bg = '#FFFFFF' if i % 2 == 0 else '#F5F8FD'
         k = f'<FONT COLOR="{KEY}" POINT-SIZE="10"><B>{key.replace(",", " ")}</B></FONT>' if key else ''
+        # Ports r<i>w / r<i>m / r<i>e: a line can leave from a given row's cell.
         rows.append(
-            f'<TR><TD ALIGN="LEFT" BGCOLOR="{bg}" WIDTH="34">{k}</TD>'
-            f'<TD ALIGN="LEFT" BGCOLOR="{bg}"><FONT COLOR="{INK}">{attr}</FONT></TD>'
-            f'<TD ALIGN="LEFT" BGCOLOR="{bg}"><FONT COLOR="{MUTED}" POINT-SIZE="11">{typ}</FONT></TD></TR>'
+            f'<TR><TD PORT="r{i}w" ALIGN="LEFT" BGCOLOR="{bg}" WIDTH="34">{k}</TD>'
+            f'<TD PORT="r{i}m" ALIGN="LEFT" BGCOLOR="{bg}"><FONT COLOR="{INK}">{attr}</FONT></TD>'
+            f'<TD PORT="r{i}e" ALIGN="LEFT" BGCOLOR="{bg}"><FONT COLOR="{MUTED}" POINT-SIZE="11">{typ}</FONT></TD></TR>'
         )
     return f'<<TABLE BORDER="1" COLOR="{BLUE}" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3">{"".join(rows)}</TABLE>>'
 
-# ── Layout: grid cell (column, row) per entity ───────────────────────────────
+# ── Layout hints (erd_layout.py) ─────────────────────────────────────────────
 LAYOUT = {}
 try:
     exec(open(__file__.replace('erd_dot.py', 'erd_layout.py')).read(), {}, LAYOUT)
 except FileNotFoundError:
     pass
-POS = LAYOUT.get('POS', {})
-COL_W, ROW_H = LAYOUT.get('COL_W', 3.6), LAYOUT.get('ROW_H', 3.4)
-ENGINE = 'neato' if POS else LAYOUT.get('ENGINE', 'dot')
+NOTATION = LAYOUT.get('NOTATION', 'one-many')
+# Entities with many lines: each line leaves from its own row, on the side
+# facing the other entity, so the lines (and their 1 / ∞) don't pile up.
+HUBS = LAYOUT.get('HUBS', [])
 
-out = ['digraph ERD {',
-       '  graph [fontname="Arial", bgcolor="white", pad="0.4", splines=%s, overlap=false, sep="+18", nodesep=0.5, ranksep=0.9, outputorder=edgesfirst];' % LAYOUT.get('SPLINES', 'true'),
-       '  node [shape=plaintext, fontname="Arial", fontsize=12, margin=0];',
-       f'  edge [fontname="Arial", fontsize=11, color="#4B5563", fontcolor="#374151", penwidth=1.2, arrowsize=0.9, dir=both];']
-for name in order:
-    pos = ''
-    if name in POS:
-        c, r = POS[name]
-        pos = f', pos="{c * COL_W * 72:.1f},{-r * ROW_H * 72:.1f}!"'
-    out.append(f'  {name} [label={label(name, entities[name])}{pos}];')
-for a, l, line, r, b, lab in rels:
-    style = ', style=dashed' if line == '..' else ''
-    extra = LAYOUT.get('EDGE_ATTRS', {}).get((a, b, lab), '')
-    extra = f', {extra}' if extra else ''
-    out.append(f'  {a} -> {b} [arrowtail={LEFT[l]}, arrowhead={RIGHT[r]}, label=" {html.escape(lab)} "{style}{extra}];')
-# Keeps an entity next to what it relates to (e.g. complaints by requests).
-for line in LAYOUT.get('EXTRA', []):
-    out.append('  ' + line)
-out.append('}')
-open(OUT + '.dot', 'w', encoding='utf-8').write('\n'.join(out))
 
+def build(ports):
+    out = ['digraph ERD {',
+           '  graph [fontname="Arial", bgcolor="white", pad="0.4", splines=true, nodesep=0.5, ranksep=0.9, outputorder=edgesfirst];',
+           '  node [shape=plaintext, fontname="Arial", fontsize=12, margin=0];',
+           '  edge [fontname="Arial", fontsize=11, color="#4B5563", fontcolor="#374151", penwidth=1.2, arrowsize=0.9, dir=both];']
+    for name in order:
+        out.append(f'  {name} [label={label(name, entities[name])}];')
+    for i, (a, l, line, r, b, lab) in enumerate(rels):
+        style = ', style=dashed' if line == '..' else ''
+        extra = LAYOUT.get('EDGE_ATTRS', {}).get((a, b, lab), '')
+        extra = f', {extra}' if extra else ''
+        if i in ports:
+            extra += f', tailport="{ports[i]}"'
+        if NOTATION == 'crowsfoot':
+            ends = f'arrowtail={LEFT[l]}, arrowhead={RIGHT[r]}'
+        else:
+            ends = (f'arrowtail=none, arrowhead=none, taillabel=<<B>{one_many(l)}</B>>, headlabel=<<B>{one_many(r)}</B>>, '
+                    f'labelfontsize=22, labelfontcolor="{KEY}", labeldistance=1.5, labelangle=30')
+        out.append(f'  {a} -> {b} [{ends}, label=" {html.escape(lab)} "{style}{extra}];')
+    # Keeps an entity next to what it relates to (e.g. complaints by requests).
+    for line in LAYOUT.get('EXTRA', []):
+        out.append('  ' + line)
+    out.append('}')
+    return '\n'.join(out)
+
+
+# Pass 1: lay out once to see where each entity lands.
+ports = {}
+if HUBS:
+    plain = subprocess.run(['dot', '-Tplain'], input=build({}), capture_output=True, text=True, check=True).stdout
+    nodes = [p for p in (ln.split() for ln in plain.splitlines()) if p and p[0] == 'node']
+    xy = {p[1]: (float(p[2]), float(p[3])) for p in nodes}
+    half = {p[1]: float(p[4]) / 2 for p in nodes}
+    for hub in HUBS:
+        mine = [(i, xy[b]) for i, (a, _, _, _, b, _) in enumerate(rels) if a == hub]
+        hx, hw = xy[hub][0], half[hub] + 0.4
+        # Left of the box: from its left side, the farthest from the top row;
+        # right likewise; straight below: from the bottom of the last row.
+        west = sorted([m for m in mine if m[1][0] < hx - hw], key=lambda m: m[1][0])
+        east = sorted([m for m in mine if m[1][0] > hx + hw], key=lambda m: -m[1][0])
+        below = sorted([m for m in mine if abs(m[1][0] - hx) <= hw], key=lambda m: m[1][0])
+        n = len(entities[hub])
+        for side, group in (('w', west), ('e', east)):
+            for k, (i, _) in enumerate(group):
+                row = min(n - 1, round(k * (n - 1) / max(1, len(group) - 1))) if len(group) > 1 else n // 2
+                ports[i] = f'r{row}{side}:{side}'
+        cells = ['w', 'm', 'e'] if len(below) != 2 else ['w', 'e']
+        for k, (i, _) in enumerate(below):
+            ports[i] = f'r{n - 1}{cells[k % len(cells)]}:s'
+
+# Pass 2: the drawing.
+open(OUT + '.dot', 'w', encoding='utf-8').write(build(ports))
 for fmt in ['svg', 'png', 'pdf']:
     extra = ['-Gdpi=200'] if fmt == 'png' else []
-    subprocess.run([ENGINE, '-n2' if POS else '-q', f'-T{fmt}', *extra, OUT + '.dot', '-o', f'{OUT}.{fmt}'], check=True)
-print('entities', len(order), 'relationships', len(rels), 'engine', ENGINE)
+    subprocess.run(['dot', f'-T{fmt}', *extra, OUT + '.dot', '-o', f'{OUT}.{fmt}'], check=True)
+print('entities', len(order), 'relationships', len(rels), 'ports', len(ports))

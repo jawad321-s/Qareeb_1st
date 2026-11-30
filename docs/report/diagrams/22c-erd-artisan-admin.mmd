@@ -2,7 +2,9 @@ erDiagram
   users ||--o{ subscriptions : "buys (artisan)"
   users ||--o| verificationRequests : "submits (artisan)"
   verificationRequests ||--|{ files : documents
-  subscriptions }o..|| settings : "prices from"
+  settings_plans ||--o{ customPlans : contains
+  customPlans |o--o{ subscriptions : "bought as"
+  subscriptions }o..|| settings_plans : "prices from"
   users {
     string uid PK
     string role
@@ -12,13 +14,28 @@ erDiagram
   subscriptions {
     string id PK
     string artisanId FK
-    string planId
+    string planId FK
+    map planName
     number amount
     number expiresAt
     string status
   }
-  verificationRequests {
+  settings_plans {
     string id PK
+    map prices
+    map custom
+  }
+  customPlans {
+    string id PK
+    string kind
+    string nameAr
+    number price
+    number durationDays
+    boolean active
+    number endsAt
+  }
+  verificationRequests {
+    string artisanId PK,FK
     string status
     string rejectReason
   }
@@ -26,9 +43,9 @@ erDiagram
     string id PK
     string dataUrl
   }
-  settings {
+  settings_platform {
     string id PK
-    map planPrices
     number maxOpenRequests
+    number featuredMinJobs
     boolean smsSignUp
   }

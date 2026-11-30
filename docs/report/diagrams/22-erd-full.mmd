@@ -1,0 +1,282 @@
+---
+config:
+  layout: elk
+  elk:
+    mergeEdges: false
+    nodePlacementStrategy: NETWORK_SIMPLEX
+---
+erDiagram
+  %% Qareeb — complete entity-relationship diagram (Cloud Firestore).
+  %% One box per collection; sub-collections name their parent in the key's
+  %% comment. Same model as 22a-22d, in one picture.
+
+  users ||--|| publicProfiles : "public view"
+  users ||--o| artisanProfiles : "artisan details"
+  users ||--o{ notifications : receives
+  users ||--o{ fcmTokens : "push devices"
+  users ||--o{ hiddenChats : hides
+  categories ||--o{ services : contains
+  artisanProfiles }o--|{ categories : offers
+
+  users ||--o{ requests : "posts (customer)"
+  users |o--o{ requests : "assigned (artisan)"
+  categories ||--o{ requests : classifies
+  services |o--o{ requests : "service asked"
+  requests ||--o{ offers : receives
+  users ||--o{ offers : "sends (artisan)"
+  requests ||--o{ messages : chat
+  users ||--o{ messages : writes
+  requests ||--o| chatKey : "encrypts chat"
+  requests ||--o{ reviews : "rated (0..2)"
+  users ||--o{ reviews : "writes / receives"
+  requests ||--o{ hiddenChats : "hidden as"
+
+  users ||--o{ subscriptions : "buys (artisan)"
+  settings_plans ||--o{ customPlans : contains
+  customPlans |o--o{ subscriptions : "bought as"
+  users ||--o| verificationRequests : "submits (artisan)"
+  verificationRequests ||--|{ verificationFiles : documents
+
+  users ||--o{ complaints : reports
+  users |o--o{ complaints : "is reported"
+  requests |o--o{ complaints : about
+  users ||--o{ suggestions : proposes
+  users ||--o| supportThreads : "support chat"
+  supportThreads ||--o{ supportMessages : contains
+  users ||--o{ adminLog : "admin action on"
+  broadcasts }o..o{ users : "delivered to"
+
+  users {
+    string uid PK
+    string role "customer | artisan"
+    string fullName
+    string phone
+    string photoUrl
+    map location "lat, lng, geohash, address"
+    string locale "ar | en"
+    string status "active | suspended | deleted"
+    string suspendReason
+    boolean verified
+    number rating
+    number ratingCount
+    number createdAt
+  }
+  publicProfiles {
+    string uid PK,FK
+    string role
+    string fullName
+    string photoUrl
+    number rating
+    number ratingCount
+  }
+  artisanProfiles {
+    string uid PK,FK
+    string bio
+    array categoryIds FK
+    array serviceIds FK
+    map availability "days, from, to"
+    boolean available
+    array gallery
+    string verificationStatus
+    number completedJobs
+    boolean featured
+  }
+  notifications {
+    string id PK
+    string uid FK "users/{uid}/notifications"
+    string type
+    string title
+    string body
+    boolean read
+    number createdAt
+  }
+  fcmTokens {
+    string token PK
+    string uid FK "users/{uid}/fcmTokens"
+    string platform
+    number updatedAt
+  }
+  hiddenChats {
+    string requestId PK,FK
+    string uid FK "users/{uid}/hiddenChats"
+    number hiddenAt
+  }
+  categories {
+    string id PK
+    map name "ar, en"
+    string icon
+    number order
+    boolean active
+  }
+  services {
+    string id PK
+    string categoryId FK
+    map name "ar, en"
+    boolean active
+  }
+  requests {
+    string id PK
+    string customerId FK
+    string categoryId FK
+    string serviceId FK
+    string acceptedOfferId FK
+    string acceptedArtisanId FK
+    string title
+    string description
+    array images
+    map location
+    string status "PENDING .. COMPLETED | CANCELLED"
+    map dispatch "radiusKm, startedAt, expiresAt"
+    array notifiedArtisanIds
+    string cancelReason
+    string cancelledBy
+    number offerCount
+    number completedAt
+    number createdAt
+  }
+  offers {
+    string id PK
+    string requestId FK
+    string artisanId FK
+    string customerId FK
+    number price "agorot"
+    number etaMinutes
+    string message
+    string status "PENDING | ACCEPTED | REJECTED | WITHDRAWN"
+    string closedReason
+    number createdAt
+  }
+  messages {
+    string id PK
+    string requestId FK "requests/{id}/messages"
+    string senderId FK
+    string type "text | image"
+    string cipher "encrypted content"
+    string replyTo FK
+    boolean deleted
+    boolean read
+    number createdAt
+  }
+  chatKey {
+    string requestId PK,FK "requests/{id}/private/chatKey"
+    string key
+    number createdAt
+  }
+  reviews {
+    string id PK "requestId_authorId"
+    string requestId FK
+    string authorId FK
+    string targetId FK
+    string role
+    number rating "1..5"
+    string comment
+    number createdAt
+  }
+  subscriptions {
+    string id PK
+    string artisanId FK
+    string planId FK "trial, quarter, half, year or added plan"
+    map planName "ar, en"
+    number amount "agorot"
+    number activatedAt
+    number expiresAt
+    string status "active | cancelled"
+    number cancelledAt
+    boolean simulated
+  }
+  settings_plans {
+    string id PK "settings/plans"
+    map prices "planId to agorot"
+    map custom "added plans and offers"
+    number updatedAt
+    string updatedBy
+  }
+  customPlans {
+    string id PK "key in settings/plans.custom"
+    string kind "plan | offer"
+    string nameAr
+    string nameEn
+    number price "agorot"
+    number durationDays "1..730"
+    boolean active
+    number endsAt "offers only"
+  }
+  settings_platform {
+    string id PK "settings/platform"
+    string supportPhone
+    string supportWhatsApp
+    string supportEmail
+    number featuredMinJobs
+    number featuredMinRating
+    number maxOpenRequests
+    boolean smsSignUp
+  }
+  verificationRequests {
+    string artisanId PK,FK
+    string name
+    string phone
+    string category
+    number experienceYears
+    string status "pending | approved | rejected"
+    string rejectReason
+    number submittedAt
+    number reviewedAt
+  }
+  verificationFiles {
+    string id PK "idPhoto, selfie, certificates"
+    string artisanId FK "verificationRequests/{uid}/files"
+    string dataUrl
+  }
+  complaints {
+    string id PK
+    string reporterId FK
+    string targetId FK "optional"
+    string requestId FK "optional"
+    string reason
+    string details
+    string status "open | reviewing | resolved | dismissed"
+    string adminNote
+    number createdAt
+  }
+  suggestions {
+    string id PK
+    string authorId FK
+    string name
+    string details
+    string status "new | reviewed | added | declined"
+    number createdAt
+  }
+  supportThreads {
+    string uid PK,FK
+    string lastMessage
+    string lastFrom "user | admin"
+    boolean unreadForAdmin
+    boolean unreadForUser
+    number updatedAt
+  }
+  supportMessages {
+    string id PK
+    string uid FK "supportThreads/{uid}/messages"
+    string senderId
+    string from "user | admin"
+    string text
+    number createdAt
+  }
+  adminLog {
+    string id PK
+    string uid FK
+    string action "suspend | reactivate | verify | unverify"
+    string by "admin uid"
+    string reason
+    number at
+  }
+  broadcasts {
+    string id PK
+    string audience "all | customers | artisans"
+    string title
+    string body
+    string kind "manual | prices"
+    string status "pending | sending | sent | failed"
+    number recipients
+    number createdAt
+  }

@@ -61,6 +61,8 @@ export interface ArtisanProfile {
   completedJobs: number;
   /** "Featured artisan": set by Cloud Functions once completedJobs reaches the threshold. */
   featured?: boolean;
+  /** The request they were last hired for, set by the customer with the hiring (one job at a time). */
+  activeJob?: string;
   rating: number;
   ratingCount: number;
 }
@@ -164,8 +166,12 @@ export interface Offer {
   // Denormalized request summary, so the artisan's history can name the job
   // even after the request stops being readable to them (taken or cancelled).
   requestTitle?: string;
-  /** Why a turned-down offer was closed (OTHER_ACCEPTED, REJECTED_BY_CUSTOMER, REQUEST_CANCELLED, EXPIRED). */
-  closedReason?: 'OTHER_ACCEPTED' | 'REJECTED_BY_CUSTOMER' | 'REQUEST_CANCELLED' | 'EXPIRED';
+  /**
+   * Why a turned-down offer was closed (OTHER_ACCEPTED, REJECTED_BY_CUSTOMER,
+   * REQUEST_CANCELLED, EXPIRED), or why it was withdrawn: ARTISAN_BUSY, the
+   * artisan was hired for another job (one job at a time).
+   */
+  closedReason?: 'OTHER_ACCEPTED' | 'REJECTED_BY_CUSTOMER' | 'REQUEST_CANCELLED' | 'EXPIRED' | 'ARTISAN_BUSY';
   /** The customer's reason for declining it (lib/reasons) and their words. */
   rejectChoice?: string;
   rejectNote?: string;

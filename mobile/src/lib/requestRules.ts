@@ -50,6 +50,16 @@ export class RequestClosedError extends Error {
   }
 }
 
+/**
+ * The artisan already has a job in progress: an artisan works on one job at a
+ * time, so they can't send another offer or be hired again until it ends.
+ */
+export class ArtisanBusyError extends Error {
+  constructor() {
+    super('artisan-busy');
+  }
+}
+
 export function isActiveJob(status: RequestStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }

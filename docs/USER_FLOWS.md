@@ -95,4 +95,10 @@ Login ─► Overview (KPIs, charts, activity)
 **OfferStatus:** `PENDING → ACCEPTED | REJECTED | WITHDRAWN`.
 Accepting one offer auto-rejects the others on the same request.
 
+**One job at a time:** an artisan with a job in progress (ACCEPTED, ON_THE_WAY
+or WORKING) gets no new requests, can't send offers and can't be hired again.
+When they are hired, their offers still waiting on other requests are
+withdrawn (`closedReason: ARTISAN_BUSY`). When the job ends, the open requests
+around them reach them again.
+
 **VerificationStatus:** `unsubmitted → pending → approved | rejected`.

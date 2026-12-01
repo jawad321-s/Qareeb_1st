@@ -21,7 +21,7 @@ import { usePastArtisans } from '@/hooks/usePastArtisans';
 import { useToast } from '@/components/feedback/Toast';
 import { categoryById } from '@/constants/categories';
 import { formatMoney } from '@/lib/format';
-import { AUTO_COMPLETE_HOURS, OpenRequestLimitError, canCancelRequest, RequestClosedError } from '@/lib/requestRules';
+import { AUTO_COMPLETE_HOURS, ArtisanBusyError, OpenRequestLimitError, canCancelRequest, RequestClosedError } from '@/lib/requestRules';
 import { ReasonSheet } from '@/components/feedback/ReasonSheet';
 import { reasonText, type Reason } from '@/lib/reasons';
 import { shownPhotos } from '@/services/media.service';
@@ -71,6 +71,12 @@ export default function RequestDetail() {
       await accept.mutateAsync(offerId);
       toast('success', t('offer.acceptedToast'));
     } catch (e) {
+      if (e instanceof ArtisanBusyError) {
+        // Hired for another job meanwhile (one job at a time): their offer is taken back.
+        toast('error', t('offer.artisanBusy'));
+        offers.refetch();
+        return;
+      }
       // Cancelled or expired meanwhile (the page was left open): it can't be taken now.
       toast('error', t(e instanceof RequestClosedError ? 'offer.requestClosed' : 'offer.acceptFailed'));
     } finally {

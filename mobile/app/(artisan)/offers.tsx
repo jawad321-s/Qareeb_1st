@@ -126,6 +126,12 @@ export default function ArtisanOffers() {
                       : [t('aOffers.declined'), reasonText(t, o.rejectChoice, o.rejectNote)].filter(Boolean).join(' · ')}
                 </Text>
               )}
+              {/* Taken back when they were hired for another job (one job at a time). */}
+              {o.status === 'WITHDRAWN' && o.closedReason === 'ARTISAN_BUSY' && (
+                <Text variant="caption" tone="muted" numberOfLines={2}>
+                  {t('aOffers.withdrawnBusy')}
+                </Text>
+              )}
             </Card>
           );
         })}

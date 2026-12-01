@@ -39,6 +39,11 @@ beforeEach(async () => {
     await setDoc(doc(db, 'requests', 'gone'), pending({ status: 'CANCELLED', cancelReason: 'EXPIRED' }));
     await setDoc(doc(db, 'offers', 'o3'), { requestId: 'gone', artisanId: 'art', customerId: 'cust', status: 'PENDING', price: 80 });
     await setDoc(doc(db, 'requests', 'stale'), pending({ status: 'WORKING', acceptedArtisanId: 'art', updatedAt: now - 49 * HOUR }));
+    // One job at a time: art is hired for "hired" (in progress); art2 is free.
+    await setDoc(doc(db, 'artisanProfiles', 'art'), { uid: 'art', bio: '', verificationStatus: 'approved', premium: false, activeJob: 'hired' });
+    await setDoc(doc(db, 'artisanProfiles', 'art2'), { uid: 'art2', bio: '', verificationStatus: 'approved', premium: false });
+    await setDoc(doc(db, 'offers', 'o4'), { requestId: 'open', artisanId: 'art2', customerId: 'cust', status: 'PENDING', price: 110 });
+    await setDoc(doc(db, 'requests', 'open2'), pending({ notifiedArtisanIds: ['art', 'art2'] }));
   });
 });
 
@@ -57,12 +62,48 @@ test('an artisan reads only the requests sent to them, or the ones they were hir
   await assertFails(getDoc(doc(as('cust2'), 'requests', 'open')));
 });
 
-test('the customer accepts an offer on a request still waiting for offers', async () => {
-  const db = as('cust');
+// The customer's hiring, as the app writes it: the offer, the request, and
+// the job recorded on the artisan's profile.
+const hire = (db, offerId, artisanId, requestId = 'open', { profile = true } = {}) => {
   const batch = writeBatch(db);
-  batch.update(doc(db, 'offers', 'o1'), { status: 'ACCEPTED' });
-  batch.update(doc(db, 'requests', 'open'), { status: 'ACCEPTED', acceptedOfferId: 'o1', acceptedArtisanId: 'art', updatedAt: Date.now() });
-  await assertSucceeds(batch.commit());
+  batch.update(doc(db, 'offers', offerId), { status: 'ACCEPTED' });
+  batch.update(doc(db, 'requests', requestId), { status: 'ACCEPTED', acceptedOfferId: offerId, acceptedArtisanId: artisanId, updatedAt: Date.now() });
+  if (profile) batch.update(doc(db, 'artisanProfiles', artisanId), { activeJob: requestId });
+  return batch.commit();
+};
+const quote = (uid, requestId) =>
+  setDoc(doc(as(uid), 'offers', `q_${uid}_${requestId}`), { requestId, artisanId: uid, customerId: 'cust', status: 'PENDING', price: 100 });
+
+test('the customer accepts an offer on a request still waiting for offers', async () => {
+  // The job has to be recorded on the artisan's profile with it.
+  await assertFails(hire(as('cust'), 'o4', 'art2', 'open', { profile: false }));
+  await assertSucceeds(hire(as('cust'), 'o4', 'art2'));
+});
+
+test('one job at a time: an artisan with a job in progress is not hired again and sends no offers', async () => {
+  // art is on "hired": their open offer can't be taken, and they can't quote.
+  await assertFails(hire(as('cust'), 'o1', 'art'));
+  await assertFails(quote('art', 'open2'));
+  await assertSucceeds(quote('art2', 'open2'));
+  // Once the job is finished, they are free again.
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'requests', 'hired'), { status: 'COMPLETED' }));
+  await assertSucceeds(quote('art', 'open2'));
+  await assertSucceeds(hire(as('cust'), 'o1', 'art'));
+});
+
+test('a job left 48 hours since its last change no longer keeps the artisan busy', async () => {
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'artisanProfiles', 'art'), { activeJob: 'stale' }));
+  await assertSucceeds(quote('art', 'open2'));
+});
+
+test("the current job is set only by the customer's hiring, never by hand", async () => {
+  // Not by the artisan (freeing themselves or otherwise)…
+  await assertFails(updateDoc(doc(as('art'), 'artisanProfiles', 'art'), { activeJob: '' }));
+  await assertFails(updateDoc(doc(as('art2'), 'artisanProfiles', 'art2'), { activeJob: 'open' }));
+  await assertSucceeds(updateDoc(doc(as('art2'), 'artisanProfiles', 'art2'), { bio: 'Plumber' }));
+  // …nor by a customer outside a hiring, nor by someone else's customer.
+  await assertFails(updateDoc(doc(as('cust'), 'artisanProfiles', 'art2'), { activeJob: 'open' }));
+  await assertFails(hire(as('cust2'), 'o4', 'art2'));
 });
 
 test('no offer can be accepted on a cancelled or expired request', async () => {

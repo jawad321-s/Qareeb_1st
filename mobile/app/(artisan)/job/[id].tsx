@@ -24,6 +24,7 @@ import {
   useSendMessage,
   useUser,
   useHasReviewed,
+  useArtisanJobs,
 } from '@/hooks/queries';
 import { ReasonSheet } from '@/components/feedback/ReasonSheet';
 import { reasonText, type Reason } from '@/lib/reasons';
@@ -36,7 +37,7 @@ import { useToast } from '@/components/feedback/Toast';
 import { categoryById } from '@/constants/categories';
 import { formatDistance, formatMoney } from '@/lib/format';
 import { distanceKm } from '@/lib/geo';
-import { AUTO_COMPLETE_HOURS, NEXT_STATUS, canCancelRequest, isActiveJob } from '@/lib/requestRules';
+import { AUTO_COMPLETE_HOURS, ArtisanBusyError, NEXT_STATUS, canCancelRequest, isActiveJob } from '@/lib/requestRules';
 import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/store/auth';
 import { useMySubscription } from '@/store/subscription';
@@ -81,6 +82,8 @@ function JobDetail() {
   const tabBarSpace = useTabBarSpace();
   // Sending offers needs a live plan (the free trial or a paid one).
   const subscription = useMySubscription(user.uid);
+  // One job at a time: while another job is in progress, no new offers.
+  const jobs = useArtisanJobs(user.uid);
 
   const [price, setPrice] = useState('');
   // How soon they can arrive, in minutes (picked on hour and minute wheels).
@@ -100,19 +103,27 @@ function JobDetail() {
   const cat = categoryById(request.categoryId);
 
   const send = async () => {
-    await submit.mutateAsync({
-      requestId: request.id,
-      artisanId: user.uid,
-      customerId: request.customerId,
-      price: Number(price) * 100,
-      etaMinutes: eta,
-      // Optional — a quotation may be price + ETA only.
-      message: message.trim() || undefined,
-      // Kept on the offer for the artisan's history (see JobRecord).
-      requestTitle: request.title,
-      categoryId: request.categoryId,
-      artisan: { uid: user.uid, fullName: user.fullName, photoUrl: user.photoUrl, rating: user.rating, ratingCount: user.ratingCount },
-    });
+    try {
+      await submit.mutateAsync({
+        requestId: request.id,
+        artisanId: user.uid,
+        customerId: request.customerId,
+        price: Number(price) * 100,
+        etaMinutes: eta,
+        // Optional — a quotation may be price + ETA only.
+        message: message.trim() || undefined,
+        // Kept on the offer for the artisan's history (see JobRecord).
+        requestTitle: request.title,
+        categoryId: request.categoryId,
+        artisan: { uid: user.uid, fullName: user.fullName, photoUrl: user.photoUrl, rating: user.rating, ratingCount: user.ratingCount },
+      });
+    } catch (e) {
+      if (!(e instanceof ArtisanBusyError)) throw e;
+      // Hired for another job meanwhile: the page now says so.
+      toast('error', t('job.busyTitle'));
+      jobs.refetch();
+      return;
+    }
     setSent(true);
     toast('success', t('job.sent'));
     setTimeout(() => router.back(), 900);
@@ -140,6 +151,10 @@ function JobDetail() {
 
   // The assigned artisan can also call the job off before work starts.
   const isAssigned = request.acceptedArtisanId === user.uid;
+  // Another job of theirs in progress (one job at a time).
+  const busyWith = jobs.data?.find((r) => r.id !== request.id);
+  // Their offer here was taken back when they were hired for another job.
+  const withdrawnBusy = !myOffer && !!myOffers.data?.some((o) => o.artisanId === user.uid && o.status === 'WITHDRAWN' && o.closedReason === 'ARTISAN_BUSY');
   const showCancel = isAssigned && canCancelRequest(request.status);
 
   // The assigned artisan moves the job on: on the way → working → finished.
@@ -256,8 +271,19 @@ function JobDetail() {
         </Card>
       ) : request.status === 'PENDING' ? (
         <>
-        {/* Offer form — locked once the trial or plan has ended */}
-        {subscription.isActive ? (
+        {/* Offer form — locked while another job is in progress, or once the trial or plan has ended */}
+        {busyWith ? (
+          <Card style={{ marginTop: 24, gap: 12, alignItems: 'center' }}>
+            <Icon name="briefcase" size={28} color={colors.tint} />
+            <Text variant="h3" center>
+              {t('job.busyTitle')}
+            </Text>
+            <Text variant="caption" tone="muted" center>
+              {t('job.busyBody')}
+            </Text>
+            <Button label={t('job.openCurrent')} iconRight="arrow-right" onPress={() => router.push(`/(artisan)/job/${busyWith.id}`)} />
+          </Card>
+        ) : subscription.isActive ? (
           <>
             <Text variant="h3" style={{ marginTop: 24, marginBottom: 14 }}>
               {t('job.sendQuote')}
@@ -364,6 +390,14 @@ function JobDetail() {
           ) : (
             <Button label={t('job.rateCustomer')} iconLeft="star" variant="outline" onPress={() => router.push(`/(shared)/review/${request.id}`)} />
           )}
+        </Card>
+      )}
+      {!isAssigned && withdrawnBusy && (
+        <Card style={{ marginTop: 20, flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: '#F59E0B14' }}>
+          <Icon name="info" size={18} color="#F59E0B" />
+          <Text variant="caption" style={{ flex: 1 }}>
+            {t('aOffers.withdrawnBusy')}
+          </Text>
         </Card>
       )}
       {!isAssigned && !!offerOutcome && (

@@ -19,7 +19,7 @@ import { MOCK_CUSTOMER } from '@/mock/data';
 import { accountExists } from '@/services/auth.service';
 import { servicesOf, toServiceId } from '@/constants/services';
 import { allCategories } from '@/constants/categories';
-import { ACTIVE_STATUSES, MAX_OPEN_REQUESTS, NEXT_STATUS, OPEN_STATUSES, OpenRequestLimitError, RequestClosedError, canCancelRequest, isOverdue } from '@/lib/requestRules';
+import { ACTIVE_STATUSES, ArtisanBusyError, MAX_OPEN_REQUESTS, NEXT_STATUS, OPEN_STATUSES, OpenRequestLimitError, RequestClosedError, canCancelRequest, isOverdue } from '@/lib/requestRules';
 import { completedRecord, historyLists, rejectedRecord } from '@/lib/jobHistory';
 import { uploadRequestPhoto } from '@/services/media.service';
 
@@ -275,6 +275,8 @@ export const firebaseApi: typeof mockApi = {
     // Taken only while the request still waits for offers (not once it was
     // cancelled or expired, e.g. with the page left open); the rules agree.
     const reqSnap = await getDoc(doc(db(), 'requests', offer.requestId));
+    // Taken back because the artisan was hired for another job meanwhile.
+    if (offer.status === 'WITHDRAWN' && offer.closedReason === 'ARTISAN_BUSY') throw new ArtisanBusyError();
     if (!reqSnap.exists() || reqSnap.data().status !== 'PENDING' || offer.status !== 'PENDING') throw new RequestClosedError();
     const batch = writeBatch(db());
     // Accept this offer, reject the siblings.
@@ -289,7 +291,18 @@ export const firebaseApi: typeof mockApi = {
       acceptedArtisanId: offer.artisanId,
       updatedAt: Date.now(),
     });
-    await batch.commit();
+    // One job at a time: the artisan's profile records this job, and the rules
+    // refuse the whole write while another job of theirs is in progress.
+    batch.update(doc(db(), 'artisanProfiles', offer.artisanId), { activeJob: offer.requestId });
+    try {
+      await batch.commit();
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'permission-denied') throw e;
+      // Refused: the request or the offer closed meanwhile, or the artisan was hired for another job.
+      const [req, off] = await Promise.all([getDoc(reqSnap.ref), getDoc(offSnap.ref)]);
+      if (req.data()?.status !== 'PENDING' || (off.data()?.status !== 'PENDING' && off.data()?.closedReason !== 'ARTISAN_BUSY')) throw new RequestClosedError();
+      throw new ArtisanBusyError();
+    }
   },
 
   // Either party can call off a request while it hasn't started yet. Any offers
@@ -346,6 +359,8 @@ export const firebaseApi: typeof mockApi = {
   },
 
   async submitOffer(input): Promise<Offer> {
+    // One job at a time: no offers while a job is in progress (the rules agree).
+    if ((await firebaseApi.getArtisanJobs(input.artisanId)).length > 0) throw new ArtisanBusyError();
     const now = Date.now();
     const payload = { ...input, status: 'PENDING' as const, createdAt: now };
     const refDoc = await addDoc(collection(db(), 'offers'), payload);

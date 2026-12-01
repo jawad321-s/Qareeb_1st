@@ -10,7 +10,7 @@ import {
   MOCK_REVIEWS,
   MOCK_SERVICES,
 } from './data';
-import { NEXT_STATUS, RequestClosedError, canCancelRequest, isChatOpen, isOverdue } from '@/lib/requestRules';
+import { ACTIVE_STATUSES, ArtisanBusyError, NEXT_STATUS, RequestClosedError, canCancelRequest, isChatOpen, isOverdue } from '@/lib/requestRules';
 import { sortOffers } from '@/lib/dispatch';
 import { completedRecord, historyLists, rejectedRecord } from '@/lib/jobHistory';
 import { kv } from '@/lib/mmkv';
@@ -48,6 +48,12 @@ function autoCompleteOverdue() {
   requests = requests.map((r) =>
     isOverdue(r, now) ? { ...r, status: 'COMPLETED', completedAt: now, updatedAt: now, autoCompleted: true } : r,
   );
+}
+
+/** The artisan has a job in progress (one job at a time). */
+function hasJobInProgress(artisanId: string): boolean {
+  autoCompleteOverdue();
+  return requests.some((r) => r.acceptedArtisanId === artisanId && ACTIVE_STATUSES.includes(r.status));
 }
 
 export const mockApi = {
@@ -124,7 +130,10 @@ export const mockApi = {
     await delay(500);
     const offer = offers.find((o) => o.id === offerId);
     if (!offer) return;
+    if (offer.status === 'WITHDRAWN' && offer.closedReason === 'ARTISAN_BUSY') throw new ArtisanBusyError();
     if (requests.find((r) => r.id === offer.requestId)?.status !== 'PENDING' || offer.status !== 'PENDING') throw new RequestClosedError();
+    // One job at a time: an artisan with a job in progress can't be hired again.
+    if (hasJobInProgress(offer.artisanId)) throw new ArtisanBusyError();
     offers = offers.map((o) =>
       o.requestId === offer.requestId
         ? o.id === offerId
@@ -137,6 +146,12 @@ export const mockApi = {
         ? { ...r, status: 'ACCEPTED', acceptedOfferId: offerId, acceptedArtisanId: offer.artisanId, updatedAt: Date.now() }
         : r,
     );
+    // Their offers still waiting on other requests are taken back (as Cloud Functions do).
+    const withdrawn = new Set(offers.filter((o) => o.artisanId === offer.artisanId && o.status === 'PENDING').map((o) => o.requestId));
+    offers = offers.map((o) =>
+      o.artisanId === offer.artisanId && o.status === 'PENDING' ? { ...o, status: 'WITHDRAWN', closedReason: 'ARTISAN_BUSY' } : o,
+    );
+    requests = requests.map((r) => (withdrawn.has(r.id) && r.status === 'PENDING' ? { ...r, offerCount: Math.max(0, r.offerCount - 1) } : r));
   },
 
   // Either party can call off a request while it hasn't started yet. Any offers
@@ -170,6 +185,8 @@ export const mockApi = {
 
   async submitOffer(input: Omit<Offer, 'id' | 'status' | 'createdAt'>): Promise<Offer> {
     await delay(600);
+    // One job at a time: no offers while a job is in progress.
+    if (hasJobInProgress(input.artisanId)) throw new ArtisanBusyError();
     const offer: Offer = { ...input, id: uid('off'), status: 'PENDING', createdAt: Date.now() };
     offers = [offer, ...offers];
     requests = requests.map((r) => (r.id === input.requestId ? { ...r, offerCount: r.offerCount + 1 } : r));

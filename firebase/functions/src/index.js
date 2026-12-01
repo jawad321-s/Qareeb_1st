@@ -1,7 +1,10 @@
 // Qareeb Cloud Functions — request dispatch and notifications.
 //  • onRequestCreated   → first wave to artisans within 2 km
 //  • dispatchTick       → every minute: widen the radius / cancel on timeout
-//  • onRequestUpdated   → status changes (accepted, on the way, …, cancelled)
+//  • onRequestUpdated   → status changes (accepted, on the way, …, cancelled);
+//                         one job at a time: a hired artisan's other open offers
+//                         are withdrawn, and once the job ends they are offered
+//                         the open requests nearby again
 //  • onOfferCreated     → tell the customer about a new offer
 //  • onOfferUpdated     → tell the artisan their offer was declined / not chosen
 //  • onArtisanProfileUpdated → a service added: offer its open requests
@@ -28,8 +31,8 @@ import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/fire
 import { onCall } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { region as regionV1 } from 'firebase-functions/v1';
-import { REGION } from './config.js';
-import { offerOpenRequests, runDispatchTick, startDispatch } from './dispatch.js';
+import { ACTIVE_STATUSES, REGION } from './config.js';
+import { offerOpenRequests, runDispatchTick, startDispatch, withdrawOffersOnHire } from './dispatch.js';
 import { notifyUsers } from './notify.js';
 import { notifyOfferClosed, notifyRequestCancelled } from './handlers.js';
 import { backfillFeatured, onArtisanRated, onJobCompleted } from './featured.js';
@@ -75,8 +78,17 @@ export const onRequestUpdated = onDocumentUpdated('requests/{requestId}', async 
   const customerRoute = { route: `/(shared)/request/${id}`, requestId: id };
   const artisanRoute = { route: `/(artisan)/job/${id}`, requestId: id };
 
+  // The job ended: the artisan can take another one, so the requests still
+  // open around them reach them now.
+  if (after.acceptedArtisanId && ACTIVE_STATUSES.includes(before.status) && ['COMPLETED', 'CANCELLED'].includes(after.status)) {
+    const profile = await db.collection('artisanProfiles').doc(after.acceptedArtisanId).get();
+    await offerOpenRequests(db, after.acceptedArtisanId, profile.get('categoryIds') ?? []).catch((e) => logger.error('Offering open requests failed', e));
+  }
+
   switch (after.status) {
     case 'ACCEPTED':
+      // One job at a time: the artisan's offers on other requests are taken back.
+      await withdrawOffersOnHire(db, after.acceptedArtisanId, id).catch((e) => logger.error('Withdrawing offers failed', e));
       return notifyUsers(db, [after.acceptedArtisanId], 'offerAccepted', { customerName: await nameOf(after.customerId), title: after.title }, artisanRoute);
     case 'ON_THE_WAY':
       return notifyUsers(db, [after.customerId], 'onTheWay', { artisanName: await nameOf(after.acceptedArtisanId) }, customerRoute);

@@ -6,7 +6,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 process.env.PUSH_DRY_RUN = 'true';
-const { startDispatch, runDispatchTick, findArtisans } = await import('../src/dispatch.js');
+const { startDispatch, runDispatchTick, findArtisans, withdrawOffersOnHire } = await import('../src/dispatch.js');
 initializeApp({ projectId: 'demo-dispatch' });
 const db = getFirestore();
 const MIN = 60_000;
@@ -185,4 +185,38 @@ test('posted again after the artisan cancelled: it never goes back to that artis
   // Nor when the search widens.
   await runDispatchTick(db, t0 + 8 * MIN);
   assert.ok(!(await get('r_again')).notifiedArtisanIds.includes('a_1km'));
+});
+
+test('one job at a time: an artisan with a job in progress gets no new requests', async () => {
+  const t0 = 3_000_000;
+  const search = async () => (await findArtisans(db, { categoryId: 'plumbing', origin: at(0), radiusKm: 8, now: t0 })).map((f) => f.uid);
+  // a_3km is on their way to a job; a_7km's job was left 49 hours ago (completed automatically).
+  await db.doc('requests/busy_job').set({ customerId: 'c_other', acceptedArtisanId: 'a_3km', status: 'ON_THE_WAY', title: 'Job', updatedAt: t0 - MIN });
+  await db.doc('requests/stale_job').set({ customerId: 'c_other', acceptedArtisanId: 'a_7km', status: 'WORKING', title: 'Job', updatedAt: t0 - 49 * 60 * MIN });
+  let found = await search();
+  assert.ok(!found.includes('a_3km'));
+  assert.ok(found.includes('a_7km'));
+  assert.ok(found.includes('a_1km'));
+  // Free again once the job ends.
+  await db.doc('requests/busy_job').update({ status: 'COMPLETED' });
+  found = await search();
+  assert.ok(found.includes('a_3km'));
+  await db.doc('requests/stale_job').update({ status: 'COMPLETED' });
+});
+
+test("hired for a job: the artisan's offers on other requests are withdrawn, and those requests count one offer less", async () => {
+  await newRequest('w_hired', { status: 'ACCEPTED', acceptedArtisanId: 'a_1km', offerCount: 2 });
+  await newRequest('w_other', { offerCount: 2 });
+  await db.doc('offers/w1').set({ requestId: 'w_hired', artisanId: 'a_1km', status: 'ACCEPTED' });
+  await db.doc('offers/w2').set({ requestId: 'w_other', artisanId: 'a_1km', status: 'PENDING' });
+  await db.doc('offers/w3').set({ requestId: 'w_other', artisanId: 'a_3km', status: 'PENDING' });
+  assert.equal(await withdrawOffersOnHire(db, 'a_1km', 'w_hired', 5_000), 1);
+  const offer = async (id) => (await db.doc(`offers/${id}`).get()).data();
+  assert.deepEqual(await offer('w2'), { requestId: 'w_other', artisanId: 'a_1km', status: 'WITHDRAWN', closedReason: 'ARTISAN_BUSY', updatedAt: 5_000 });
+  assert.equal((await offer('w1')).status, 'ACCEPTED');
+  assert.equal((await offer('w3')).status, 'PENDING');
+  assert.equal((await get('w_other')).offerCount, 1);
+  // Nothing left to withdraw the second time.
+  assert.equal(await withdrawOffersOnHire(db, 'a_1km', 'w_hired', 6_000), 0);
+  await db.doc('requests/w_hired').update({ status: 'COMPLETED' });
 });

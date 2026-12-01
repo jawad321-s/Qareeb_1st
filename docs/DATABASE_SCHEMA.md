@@ -90,6 +90,7 @@ name, photo or rating changes.
 | `verificationStatus` | `'unsubmitted' \| 'pending' \| 'approved' \| 'rejected'` | |
 | `premium` | boolean | subscription badge |
 | `completedJobs` | number | denormalized; the artisan's app refreshes it from their job history |
+| `activeJob` | string? | the request the artisan was last hired for, set by the customer in the same write as the hiring. One job at a time: while that job is in progress (ACCEPTED, ON_THE_WAY or WORKING, changed within 48 h) the rules refuse their new offers and another hiring |
 | `rating` / `ratingCount` | number | |
 
 ---
@@ -152,6 +153,7 @@ written only by admins.
 | `etaMinutes` | number | estimated arrival |
 | `message` | string | pitch to customer |
 | `status` | `'PENDING' \| 'ACCEPTED' \| 'REJECTED' \| 'WITHDRAWN'` | |
+| `closedReason` | string? | why it closed: `OTHER_ACCEPTED`, `REJECTED_BY_CUSTOMER`, `REQUEST_CANCELLED`, `EXPIRED`; or `ARTISAN_BUSY` when Cloud Functions withdraw it because the artisan was hired for another job |
 | `createdAt` | Timestamp | |
 
 ---

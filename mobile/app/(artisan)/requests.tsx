@@ -25,6 +25,8 @@ export default function ArtisanRequests() {
   // Jobs already assigned to this artisan — open them to move on or finish.
   const jobs = useArtisanJobs(user.uid);
   const profile = useArtisan(user.uid);
+  // One job at a time: while one is in progress, no new requests.
+  const busy = (jobs.data ?? []).length > 0;
 
   // Why the feed may be empty: requests only reach verified artisans with a
   // saved location, in the categories they offer.
@@ -60,12 +62,13 @@ export default function ArtisanRequests() {
             {(jobs.data ?? []).map((r) => (
               <RequestCard showCustomer key={r.id} request={r} onPress={() => router.push(`/(artisan)/job/${r.id}`)} />
             ))}
-            <Text variant="h3" style={{ marginTop: 12 }}>
-              {t('aJobs.nearby')}
-            </Text>
           </View>
         )}
-        {isLoading ? (
+        {busy ? (
+          <View style={{ marginTop: 32 }}>
+            <EmptyState icon="briefcase" title={t('aJobs.busy')} description={t('aJobs.busyDesc')} />
+          </View>
+        ) : isLoading ? (
           [0, 1, 2].map((i) => <CardSkeleton key={i} />)
         ) : isError && !data ? (
           // A failed load is not "no requests": say so, with a way to retry.

@@ -3,7 +3,7 @@
 // the response window runs out. Pure Firestore logic so it can be tested
 // against the emulator without the Functions runtime.
 import { FieldValue } from 'firebase-admin/firestore';
-import { FEATURED_BONUS_KM, INITIAL_RADIUS_KM, MAX_OPEN_REQUESTS, OPEN_STATUSES, REQUIRE_VERIFIED, TIMEOUT_MS, targetRadiusKm } from './config.js';
+import { ACTIVE_STATUSES, AUTO_COMPLETE_AFTER_MS, FEATURED_BONUS_KM, INITIAL_RADIUS_KM, MAX_OPEN_REQUESTS, OPEN_STATUSES, REQUIRE_VERIFIED, TIMEOUT_MS, targetRadiusKm } from './config.js';
 import { distanceKm, normalizePhone } from './geo.js';
 import { isWithinAvailability } from './availability.js';
 import { notifyUsers } from './notify.js';
@@ -11,16 +11,20 @@ import { notifyUsers } from './notify.js';
 /**
  * Verified, active artisans of `categoryId` within `radiusKm` of `origin` who
  * are available (the dashboard switch is on) and inside their working days and
- * hours at `now`, excluding `excludeIds` and the customer's own artisan account
- * (same phone). Featured artisans are reached FEATURED_BONUS_KM further, so
+ * hours at `now`, excluding `excludeIds`, artisans busy with a job in progress
+ * and the customer's own artisan account (same phone). Featured artisans are reached FEATURED_BONUS_KM further, so
  * each widening of the search gets to them one step before the others.
  * Returns [{ uid, distanceKm, featured }], featured first, then nearest first.
  */
 export async function findArtisans(db, { categoryId, origin, radiusKm, excludeIds = [], customerPhone, requireVerified = REQUIRE_VERIFIED, now = Date.now() }) {
   const profiles = await db.collection('artisanProfiles').where('categoryIds', 'array-contains', categoryId).get();
-  const open = profiles.docs.filter(
+  let open = profiles.docs.filter(
     (d) => d.get('available') !== false && isWithinAvailability(d.get('availability'), now) && !excludeIds.includes(d.id),
   );
+  if (open.length) {
+    const busy = await busyArtisanIds(db, now);
+    open = open.filter((d) => !busy.has(d.id));
+  }
   const featured = new Set(open.filter((d) => d.get('featured') === true).map((d) => d.id));
   const ids = open.map((d) => d.id);
   if (ids.length === 0) return [];
@@ -34,6 +38,41 @@ export async function findArtisans(db, { categoryId, origin, radiusKm, excludeId
     .map((u) => ({ uid: u.uid, distanceKm: distanceKm(origin, u.location), featured: featured.has(u.uid) }))
     .filter((u) => u.distanceKm <= radiusKm + (u.featured ? FEATURED_BONUS_KM : 0))
     .sort((a, b) => Number(b.featured) - Number(a.featured) || a.distanceKm - b.distanceKm);
+}
+
+/**
+ * Artisans with a job in progress: hired, on the way or working, and changed
+ * within the last 48 hours (an older one is completed automatically). One
+ * job at a time, so they get no new requests until it ends.
+ */
+export async function busyArtisanIds(db, now = Date.now()) {
+  const active = await db.collection('requests').where('status', 'in', ACTIVE_STATUSES).select('acceptedArtisanId', 'updatedAt').get();
+  return new Set(
+    active.docs
+      .filter((d) => now - (d.get('updatedAt') ?? 0) < AUTO_COMPLETE_AFTER_MS)
+      .map((d) => d.get('acceptedArtisanId'))
+      .filter(Boolean),
+  );
+}
+
+/**
+ * An artisan was just hired for `requestId`: their offers still waiting on
+ * other requests are withdrawn, as they take one job at a time. Each of those
+ * requests counts one offer less, so its search widens again if it was the
+ * only one. Returns how many offers were withdrawn.
+ */
+export async function withdrawOffersOnHire(db, artisanId, requestId, now = Date.now()) {
+  const open = await db.collection('offers').where('artisanId', '==', artisanId).where('status', '==', 'PENDING').get();
+  const others = open.docs.filter((d) => d.get('requestId') !== requestId);
+  if (!others.length) return 0;
+  const requests = await db.getAll(...others.map((d) => db.collection('requests').doc(d.get('requestId'))));
+  const batch = db.batch();
+  others.forEach((d) => batch.update(d.ref, { status: 'WITHDRAWN', closedReason: 'ARTISAN_BUSY', updatedAt: now }));
+  requests
+    .filter((r) => r.exists && r.get('status') === 'PENDING')
+    .forEach((r) => batch.update(r.ref, { offerCount: FieldValue.increment(-1) }));
+  await batch.commit();
+  return others.length;
 }
 
 async function customerPhoneOf(db, customerId) {

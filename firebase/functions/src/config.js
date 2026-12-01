@@ -40,3 +40,10 @@ export function targetRadiusKm(elapsedMs) {
 // before anyone is told.
 export const MAX_OPEN_REQUESTS = 10;
 export const OPEN_STATUSES = ['PENDING', 'ACCEPTED', 'ON_THE_WAY', 'WORKING'];
+
+// An artisan works on one job at a time: while a job they were hired for is
+// in progress (hired, on the way or working) they get no new requests, send
+// no offers and can't be hired again. A job left 48 hours since its last
+// change no longer counts (it is completed automatically, as in the app).
+export const ACTIVE_STATUSES = ['ACCEPTED', 'ON_THE_WAY', 'WORKING'];
+export const AUTO_COMPLETE_AFTER_MS = 48 * 3600 * 1000;

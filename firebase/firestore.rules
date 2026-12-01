@@ -44,6 +44,22 @@ service cloud.firestore {
     function isValidString(v, maxLen) {
       return v is string && v.size() > 0 && v.size() <= maxLen;
     }
+    // One job at a time. artisanProfiles/{uid}.activeJob holds the request an
+    // artisan was last hired for (set with the hiring, see acceptsOffer); it
+    // counts while that job is in progress (hired, on the way or working) and
+    // changed within 48 hours (an older one is completed automatically).
+    function jobInProgress(requestId, artisanId) {
+      let path = /databases/$(database)/documents/requests/$(requestId);
+      return requestId is string && requestId != '' && exists(path)
+        && get(path).data.status in ['ACCEPTED', 'ON_THE_WAY', 'WORKING']
+        && get(path).data.get('acceptedArtisanId', '') == artisanId
+        && request.time.toMillis() - get(path).data.get('updatedAt', 0) < 48 * 3600 * 1000;
+    }
+    // Busy artisans send no offers and can't be hired again until it ends.
+    function isBusy(artisanId) {
+      let path = /databases/$(database)/documents/artisanProfiles/$(artisanId);
+      return exists(path) && jobInProgress(get(path).data.get('activeJob', ''), artisanId);
+    }
 
     // ── users/{uid} ──────────────────────────────────────────────────────────
     match /users/{userId} {
@@ -85,6 +101,19 @@ service cloud.firestore {
     // ── artisanProfiles/{uid} ────────────────────────────────────────────────
     match /artisanProfiles/{artisanId} {
       allow read: if isSignedIn();
+      // The customer hiring this artisan records the job on their profile, in
+      // the same write as the hiring, while no other job of theirs is in progress.
+      function hiredNow(requestId) {
+        let path = /databases/$(database)/documents/requests/$(requestId);
+        return requestId is string && requestId != ''
+          && get(path).data.customerId == uid() && get(path).data.status == 'PENDING'
+          && getAfter(path).data.status == 'ACCEPTED'
+          && getAfter(path).data.acceptedArtisanId == artisanId
+          && !jobInProgress(existing().get('activeJob', ''), artisanId);
+      }
+      allow update: if isSignedIn() && uid() != artisanId
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['activeJob'])
+                    && hiredNow(incoming().activeJob);
       allow create, update: if isSignedIn() && (
                               (uid() == artisanId
                                 // verificationStatus & premium are admin-controlled.
@@ -92,7 +121,9 @@ service cloud.firestore {
                                 && incoming().premium == (resource == null ? false : existing().premium)
                                 // The job count and the featured badge are counted by Cloud Functions.
                                 && incoming().get('completedJobs', 0) == (resource == null ? 0 : existing().get('completedJobs', 0))
-                                && incoming().get('featured', false) == (resource == null ? false : existing().get('featured', false)))
+                                && incoming().get('featured', false) == (resource == null ? false : existing().get('featured', false))
+                                // The current job is set by the hiring, never by the artisan.
+                                && incoming().get('activeJob', '') == (resource == null ? '' : existing().get('activeJob', '')))
                               || isAdmin());
       allow delete: if isAdmin();
     }
@@ -160,7 +191,10 @@ service cloud.firestore {
           && changed().hasOnly(['status', 'acceptedOfferId', 'acceptedArtisanId', 'updatedAt'])
           && offer.requestId == requestId
           && offer.artisanId == incoming().acceptedArtisanId
-          && offer.status == 'PENDING';
+          && offer.status == 'PENDING'
+          // One job at a time: the artisan's profile records this job in the
+          // same write, which its rules allow only while they are free.
+          && getAfter(/databases/$(database)/documents/artisanProfiles/$(incoming().acceptedArtisanId)).data.get('activeJob', '') == requestId;
       }
       // Called off before the work starts: by the customer, or by the hired
       // artisan once hired; who did it is recorded.
@@ -276,7 +310,9 @@ service cloud.firestore {
                     && incoming().artisanId == uid()
                     && incoming().status == 'PENDING'
                     && incoming().price is number && incoming().price > 0
-                    && dispatchedTo(incoming().requestId);
+                    && dispatchedTo(incoming().requestId)
+                    // One job at a time: no new offers while one is in progress.
+                    && !isBusy(uid());
       // Artisan may withdraw, or change the price (only the price) of the
       // accepted offer while the work is in progress; customer may accept/reject.
       function priceEditByArtisan() {

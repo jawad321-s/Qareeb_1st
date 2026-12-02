@@ -2,7 +2,7 @@
 rem For the project owner: publishes the admin dashboard on Firebase Hosting,
 rem at https://qareeb-b9a54.web.app, so it opens from any browser without
 rem running anything. Run it again after a change to the dashboard. Needs
-rem `npx firebase-tools login` once on this computer.
+rem a Firebase sign-in, asked the first time.
 title Qareeb - Publish admin
 cd /d "%~dp0"
 
@@ -15,6 +15,11 @@ rem block that cmd parses before running any of them.
   if errorlevel 1 goto fail
   cd admin
   call npm run build
+  if errorlevel 1 goto fail
+  rem Signs in to Firebase the first time (opens the browser: use the Google
+  rem account that owns the qareeb-b9a54 project); after that it only says who
+  rem is signed in.
+  call npx -y firebase-tools login
   if errorlevel 1 goto fail
   call npx -y firebase-tools deploy --only hosting --project qareeb-b9a54
   if errorlevel 1 goto fail

@@ -1,8 +1,8 @@
 @echo off
 rem For the project owner: publishes the Cloud Functions and the Firestore
 rem rules (the firebase folder) to the qareeb-b9a54 project. Run it whenever an
-rem update says the functions or the rules changed. Needs
-rem `npx firebase-tools login` once on this computer.
+rem update says the functions or the rules changed. The first time it asks
+rem to sign in to Firebase.
 title Qareeb - Publish functions and rules
 cd /d "%~dp0"
 
@@ -14,6 +14,11 @@ rem block that cmd parses before running any of them.
   call scripts\install-libraries.cmd firebase\functions
   if errorlevel 1 goto fail
   cd firebase
+  rem Signs in to Firebase the first time (opens the browser: use the Google
+  rem account that owns the qareeb-b9a54 project); after that it only says who
+  rem is signed in.
+  call npx -y firebase-tools login
+  if errorlevel 1 goto fail
   echo.
   echo Publishing. If it asks a question, press Enter.
   call npx -y firebase-tools deploy --only functions,firestore:rules --project qareeb-b9a54

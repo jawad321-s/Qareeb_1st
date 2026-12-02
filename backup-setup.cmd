@@ -3,10 +3,14 @@ rem For the project owner: turns on automatic backups of the database
 rem (Firestore) of the qareeb-b9a54 project. Run it once: a backup every day,
 rem kept 7 days, and one every Friday, kept 14 weeks. Google keeps the backups
 rem (nothing is stored on this computer). Running it again only shows the
-rem schedules and the backups taken so far. Needs `npx firebase-tools login`
-rem once on this computer. How to restore: docs\FIREBASE_SETUP.md.
+rem schedules and the backups taken so far. The first time it asks to sign in
+rem to Firebase. How to restore: docs\FIREBASE_SETUP.md.
 title Qareeb - Database backups
 cd /d "%~dp0firebase"
+
+rem Signs in the first time (browser: the Google account that owns the project).
+call npx -y firebase-tools login
+if errorlevel 1 goto fail
 
 echo Daily backup, kept 7 days...
 call npx -y firebase-tools firestore:backups:schedules:create --recurrence DAILY --retention 7d --project qareeb-b9a54

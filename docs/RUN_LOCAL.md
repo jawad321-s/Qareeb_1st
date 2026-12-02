@@ -83,9 +83,13 @@
    (إذا طلب، اسمح بـ "تثبيت تطبيقات من مصادر غير معروفة"). البناء كمان بيظهر على
    expo.dev ← مشروع qareeb ← Builds.
 
-> الإشعارات الفورية (Push) ما بتوصل لهاي النسخة على أندرويد لحد ما ينضاف ملف
-> `mobile/google-services.json` من Firebase. باقي التطبيق كامل، وقائمة الإشعارات
-> جوا التطبيق شغالة.
+> **الإشعارات الفورية (Push) على أندرويد** بتحتاج شغلتين: ملف
+> `mobile/google-services.json` (تطبيق Android `com.qareeb.app` بـ Firebase،
+> موجود بالمشروع)، ومفتاح **FCM V1** على حساب Expo، مرة وحدة: Firebase Console ←
+> Project settings ← Service accounts ← **Generate new private key**، وبعدين
+> expo.dev ← مشروع qareeb ← Credentials ← Android ← `com.qareeb.app` ←
+> **FCM V1 service account key** ← ارفع الملف. هاد الملف سري: ما بينحط بالمشروع
+> ولا بينبعت لحدا.
 
 ## لما ينرفع تعديل جديد
 

@@ -25,12 +25,13 @@ rem block that cmd parses before running any of them.
   call npx expo whoami
   echo.
   echo Building the APK on Expo's servers. It can wait in a queue first, and
-  echo usually takes 10 to 30 minutes. The first time, if asked to generate a
-  echo new Android Keystore, answer Y.
+  echo usually takes 10 to 30 minutes.
   echo When it is done, open the link it shows on the Android phone to install
   echo the app. The build also appears at expo.dev, project qareeb, Builds.
   echo.
-  call npx -y eas-cli@latest build --platform android --profile preview
+  rem No questions asked: it doesn't offer to run the app on an emulator,
+  rem which needs Android Studio on this computer.
+  call npx -y eas-cli@latest build --platform android --profile preview --non-interactive
   if errorlevel 1 goto fail
   pause
   exit /b 0

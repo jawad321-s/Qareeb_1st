@@ -21,12 +21,13 @@ main() {
   npx expo whoami
   echo
   echo "Building the APK on Expo's servers. It can wait in a queue first, and"
-  echo "usually takes 10 to 30 minutes. The first time, if asked to generate a"
-  echo "new Android Keystore, answer Y."
+  echo "usually takes 10 to 30 minutes."
   echo "When it is done, open the link it shows on the Android phone to install"
   echo "the app. The build also appears at expo.dev, project qareeb, Builds."
   echo
-  npx -y eas-cli@latest build --platform android --profile preview || return 1
+  # No questions asked: it doesn't offer to run the app on an emulator,
+  # which needs Android Studio on this computer.
+  npx -y eas-cli@latest build --platform android --profile preview --non-interactive || return 1
   read -r -p "Press Enter to close."
 }
 if ! main "$@"; then echo; echo "Something went wrong. Take a screenshot of this window and send it."; read -r -p "Press Enter to close."; exit 1; fi; exit 0

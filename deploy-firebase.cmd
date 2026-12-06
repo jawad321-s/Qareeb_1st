@@ -21,10 +21,10 @@ rem block that cmd parses before running any of them.
   if errorlevel 1 goto fail
   echo.
   echo Publishing. If it asks a question, press Enter.
-  call npx -y firebase-tools deploy --only functions,firestore:rules --project qareeb-b9a54
+  call npx -y firebase-tools deploy --only functions,firestore:rules,firestore:indexes --project qareeb-b9a54
   if errorlevel 1 goto fail
   echo.
-  echo Done. The Cloud Functions and the Firestore rules are published.
+  echo Done. The Cloud Functions, the Firestore rules and indexes are published.
   pause
   exit /b 0
 )

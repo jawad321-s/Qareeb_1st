@@ -13,7 +13,7 @@ import { Rating } from '@/components/ui/Rating';
 import { Avatar } from '@/components/ui/Avatar';
 import { CardSkeleton } from '@/components/feedback/Skeleton';
 import { useToast } from '@/components/feedback/Toast';
-import { useHasReviewed, useRequest, useSubmitReview, useUser } from '@/hooks/queries';
+import { useHasReviewed, useIsFeatured, useRequest, useSubmitReview, useUser } from '@/hooks/queries';
 import { useAuth } from '@/store/auth';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useFont, useT } from '@/i18n';
@@ -56,6 +56,7 @@ export default function ReviewScreen() {
   const isArtisan = user?.role === 'artisan';
   const targetId = isArtisan ? request?.customerId : request?.acceptedArtisanId;
   const { data: target } = useUser(targetId);
+  const targetFeatured = useIsFeatured(targetId);
 
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
@@ -138,7 +139,7 @@ export default function ReviewScreen() {
       </Card>
 
       <Animated.View entering={FadeInDown.duration(400)} style={{ alignItems: 'center', gap: 12, marginVertical: 20 }}>
-        <Avatar uri={target?.photoUrl} name={target?.fullName ?? fallbackName} size={80} verified={target?.verified} />
+        <Avatar uri={target?.photoUrl} name={target?.fullName ?? fallbackName} size={80} verified={target?.verified} featured={targetFeatured} />
         <Text variant="h3">{target?.fullName ?? fallbackName}</Text>
         <Text variant="caption" tone="muted">
           {t(isArtisan ? 'review.howCustomer' : 'review.how')}

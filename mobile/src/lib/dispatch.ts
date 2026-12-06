@@ -20,6 +20,17 @@ export const FEATURED_MIN_JOBS = 10;
 export const FEATURED_MIN_RATING = 4;
 export const FEATURED_BONUS_KM = STEP_KM;
 /**
+ * Keeping the badge (checked by Cloud Functions every hour): in the last
+ * FEATURED_KEEP_DAYS, at least FEATURED_KEEP_JOBS completed jobs, the rating
+ * still above FEATURED_MIN_RATING and no more than FEATURED_MAX_CANCELS jobs
+ * called off after being hired. Short of it: a warning, and the badge goes
+ * FEATURED_GRACE_DAYS later. The dashboard can change all four.
+ */
+export const FEATURED_KEEP_DAYS = 14;
+export const FEATURED_KEEP_JOBS = 4;
+export const FEATURED_MAX_CANCELS = 2;
+export const FEATURED_GRACE_DAYS = 7;
+/**
  * Only admin-verified artisans receive requests (approve them from the admin
  * dashboard → Artisans). EXPO_PUBLIC_REQUIRE_VERIFIED=false turns this off.
  */

@@ -26,6 +26,24 @@ export function useArtisan(id: string) {
   return useQuery({ queryKey: qk.artisan(id), queryFn: async () => (await api.getArtisan(id)) ?? null, enabled: !!id });
 }
 
+const toSet = (ids: string[]) => new Set(ids);
+
+/** Artisans featured now, read once every few minutes for the gold frame on their photo. */
+export function useFeaturedArtisans() {
+  return useQuery({
+    queryKey: ['featuredArtisans'],
+    queryFn: () => api.getFeaturedArtisanIds().catch(() => [] as string[]),
+    select: toSet,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Whether this user is a featured artisan (false for customers and while loading). */
+export function useIsFeatured(uid?: string | null) {
+  const { data } = useFeaturedArtisans();
+  return !!uid && !!data?.has(uid);
+}
+
 export function useRecommendedArtisans() {
   return useQuery({ queryKey: ['recommendedArtisans'], queryFn: () => api.getRecommendedArtisans() });
 }

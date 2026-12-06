@@ -40,7 +40,7 @@ export function OfferCard({ offer, best, onAccept, onReject, onPressArtisan, pas
         </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <PersonRow name={a?.fullName ?? 'Artisan'} photoUrl={a?.photoUrl} rating={a?.rating} ratingCount={a?.ratingCount} onPress={onPressArtisan} />
+        <PersonRow name={a?.fullName ?? 'Artisan'} photoUrl={a?.photoUrl} rating={a?.rating} ratingCount={a?.ratingCount} featured={offer.artisanFeatured} onPress={onPressArtisan} />
         <View style={{ alignItems: 'flex-end' }}>
           <Text variant="h3" tone="primary">
             {formatMoney(offer.price)}

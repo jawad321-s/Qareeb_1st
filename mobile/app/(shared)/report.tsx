@@ -10,7 +10,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { useToast } from '@/components/feedback/Toast';
-import { useRequest, useUser } from '@/hooks/queries';
+import { useIsFeatured, useRequest, useUser } from '@/hooks/queries';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useFont, useT } from '@/i18n';
 import { localizedTextAlign } from '@/i18n/rtl';
@@ -32,6 +32,7 @@ export default function Report() {
   const params = useLocalSearchParams<{ targetId?: string; targetRole?: string; requestId?: string }>();
   const kind: ComplaintKind = params.targetId ? (params.targetRole === 'customer' ? 'customer' : 'artisan') : 'general';
   const { data: target } = useUser(params.targetId);
+  const targetFeatured = useIsFeatured(params.targetId);
   const { data: request } = useRequest(params.requestId ?? '');
   // A customer without a public profile yet still has their name on the job.
   const targetName = target?.fullName || (kind === 'customer' ? request?.customerName : undefined) || '';
@@ -66,7 +67,7 @@ export default function Report() {
 
       {kind !== 'general' && (
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-          <Avatar uri={target?.photoUrl} name={targetName} size={48} verified={target?.verified} />
+          <Avatar uri={target?.photoUrl} name={targetName} size={48} verified={target?.verified} featured={targetFeatured} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text variant="bodyMedium" numberOfLines={1}>
               {targetName || '…'}

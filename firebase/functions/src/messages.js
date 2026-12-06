@@ -157,7 +157,55 @@ export const MESSAGES = {
     ar: (p) => ({ title: 'مبروك! صرت حرفياً مميزاً ⭐', body: `أكملت ${p.jobs} طلبات وتقييمك أعلى من ${p.rating ?? 4}، فصار عندك شارة "حرفي مميز" وتصلك الطلبات الجديدة قبل غيرك.` }),
     en: (p) => ({ title: "Congratulations, you're a featured artisan ⭐", body: `${p.jobs} jobs done and a rating above ${p.rating ?? 4}: you now carry the "Featured" badge and get new requests before others.` }),
   },
+  // Keeping the badge (featured.js): a warning with what falls short, the
+  // conditions met again, and the badge removed after the grace days.
+  featuredAtRisk: {
+    ar: (p) => ({
+      title: 'شارة "حرفي مميز" مهددة بالإزالة ⚠️',
+      body: `${keepShort(p, 'ar')} أمامك ${p.days} أيام لتحقيق الشروط وإلا تُزال الشارة. تابع تقدمك من الصفحة الرئيسية.`,
+    }),
+    en: (p) => ({
+      title: 'Your "Featured" badge is at risk ⚠️',
+      body: `${keepShort(p, 'en')} You have ${p.days} days to meet the conditions or the badge is removed. Follow your progress on the home page.`,
+    }),
+  },
+  featuredKept: {
+    ar: () => ({ title: 'شارتك باقية ✅', body: 'ممتاز! عادت شروط شارة "حرفي مميز" متحققة وستبقى الشارة معك.' }),
+    en: () => ({ title: 'Your badge stays ✅', body: 'Well done! You meet the "Featured" conditions again, so the badge stays.' }),
+  },
+  featuredLost: {
+    ar: (p) => ({
+      title: 'أُزيلت شارة "حرفي مميز"',
+      body: `لم تتحقق شروط الشارة خلال المهلة. تعود تلقائياً عندما تُكمل ${p.keepJobs} طلبات خلال ${p.keepDays} يوماً ويبقى تقييمك أعلى من ${p.rating}، دون أن تلغي أكثر من ${p.maxCancels} بعد قبولك.`,
+    }),
+    en: (p) => ({
+      title: 'The "Featured" badge was removed',
+      body: `The badge conditions weren't met in time. It comes back on its own once you complete ${p.keepJobs} jobs within ${p.keepDays} days with a rating above ${p.rating}, calling off no more than ${p.maxCancels} after being hired.`,
+    }),
+  },
 };
+
+/** What a featured artisan falls short of, in one sentence. */
+function keepShort(p, locale) {
+  const parts = {
+    ar: {
+      total: `طلباتك المكتملة أقل من ${p.minJobs}`,
+      rating: `تقييمك ${p.ratingNow} وليس أعلى من ${p.rating}`,
+      jobs: `أكملت ${p.recentJobs} من ${p.keepJobs} طلبات مطلوبة خلال آخر ${p.keepDays} يوماً`,
+      cancels: `ألغيت ${p.recentCancels} طلبات بعد قبولها والحد ${p.maxCancels}`,
+    },
+    en: {
+      total: `you have fewer than ${p.minJobs} completed jobs`,
+      rating: `your rating is ${p.ratingNow}, not above ${p.rating}`,
+      jobs: `you completed ${p.recentJobs} of the ${p.keepJobs} jobs needed in the last ${p.keepDays} days`,
+      cancels: `you called off ${p.recentCancels} jobs after being hired (the limit is ${p.maxCancels})`,
+    },
+  }[locale];
+  const list = (p.short ?? []).map((k) => parts[k]).filter(Boolean);
+  if (!list.length) return locale === 'ar' ? 'لم تعد شروط الشارة متحققة.' : "The badge conditions aren't met any more.";
+  const text = list.join(locale === 'ar' ? '، و' : ', and ');
+  return locale === 'ar' ? `${text}.` : `${text[0].toUpperCase()}${text.slice(1)}.`;
+}
 
 export function render(type, locale, params) {
   const m = MESSAGES[type];

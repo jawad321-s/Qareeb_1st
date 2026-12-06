@@ -67,7 +67,7 @@ export default function ArtisanDetail() {
               <Header showBack transparent />
             </View>
             <View style={{ alignItems: 'center', gap: 8, paddingTop: 8 }}>
-              <Avatar uri={user.photoUrl} name={user.fullName} size={96} verified={user.verified} />
+              <Avatar uri={user.photoUrl} name={user.fullName} size={96} verified={user.verified} featured={profile.featured === true} />
               <Text variant="h2" tone="inverse">
                 {user.fullName}
               </Text>

@@ -106,6 +106,30 @@ test("the current job is set only by the customer's hiring, never by hand", asyn
   await assertFails(hire(as('cust2'), 'o4', 'art2'));
 });
 
+test("the featured badge and what keeps it are the server's: an artisan can't write them", async () => {
+  const db = as('art2');
+  const at = Date.now();
+  for (const patch of [
+    { featured: true },
+    { featuredSince: at },
+    { featuredWarnedAt: null },
+    { featuredLostAt: null },
+    { recentJobs: 9 },
+    { recentCancels: 0 },
+  ]) {
+    await assertFails(updateDoc(doc(db, 'artisanProfiles', 'art2'), patch));
+  }
+  // Nor clear a warning the server wrote, while editing their bio.
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'artisanProfiles', 'art2'), { featured: true, featuredWarnedAt: at, recentJobs: 1 }));
+  await assertFails(updateDoc(doc(db, 'artisanProfiles', 'art2'), { bio: 'Plumber', featuredWarnedAt: null }));
+  await assertSucceeds(updateDoc(doc(db, 'artisanProfiles', 'art2'), { bio: 'Plumber' }));
+  // A new profile starts without them.
+  await assertFails(setDoc(doc(as('friend'), 'artisanProfiles', 'friend'), { uid: 'friend', verificationStatus: 'unsubmitted', premium: false, recentJobs: 5 }));
+  await assertSucceeds(setDoc(doc(as('friend'), 'artisanProfiles', 'friend'), { uid: 'friend', verificationStatus: 'unsubmitted', premium: false, completedJobs: 0 }));
+  // The time a hired artisan called a job off is stamped by the server only.
+  await assertFails(updateDoc(doc(as('art'), 'requests', 'hired'), { status: 'CANCELLED', cancelledBy: 'art', cancelledAt: 1, updatedAt: at }));
+});
+
 test('no offer can be accepted on a cancelled or expired request', async () => {
   const db = as('cust');
   await assertFails(updateDoc(doc(db, 'offers', 'o3'), { status: 'ACCEPTED' }));

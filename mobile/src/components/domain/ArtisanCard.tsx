@@ -7,6 +7,7 @@ import { Rating } from '../ui/Rating';
 import { Badge } from '../ui/Badge';
 import { Icon } from '../ui/Icon';
 import type { AppUser } from '@/types';
+import { useIsFeatured } from '@/hooks/queries';
 
 interface Props {
   artisan: AppUser;
@@ -19,11 +20,12 @@ interface Props {
 }
 
 export function ArtisanCard({ artisan, subtitle, detail, distanceKm, onPress, compact }: Props) {
+  const featured = useIsFeatured(artisan.uid);
   if (compact) {
     return (
       <Card onPress={onPress} style={{ width: 160, gap: 10 }}>
         <View style={{ alignItems: 'center', gap: 8 }}>
-          <Avatar uri={artisan.photoUrl} name={artisan.fullName} size={64} verified={artisan.verified} />
+          <Avatar uri={artisan.photoUrl} name={artisan.fullName} size={64} verified={artisan.verified} featured={featured} />
           <Text variant="bodyMedium" center numberOfLines={1}>
             {artisan.fullName}
           </Text>
@@ -37,7 +39,7 @@ export function ArtisanCard({ artisan, subtitle, detail, distanceKm, onPress, co
     <Card onPress={onPress}>
       {/* Plain inner row: a row set on the Card itself didn't lay out on native. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <Avatar uri={artisan.photoUrl} name={artisan.fullName} size={56} verified={artisan.verified} />
+        <Avatar uri={artisan.photoUrl} name={artisan.fullName} size={56} verified={artisan.verified} featured={featured} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text variant="bodyMedium" numberOfLines={1}>
             {artisan.fullName}

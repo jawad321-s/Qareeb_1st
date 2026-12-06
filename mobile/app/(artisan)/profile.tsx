@@ -104,7 +104,7 @@ export default function ArtisanProfile() {
           />
           <SafeAreaView edges={['top']}>
             <View style={{ alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 20 }}>
-              <Avatar uri={user.photoUrl} name={user.fullName} size={92} verified={user.verified} />
+              <Avatar uri={user.photoUrl} name={user.fullName} size={92} verified={user.verified} featured={featured} />
               <Text variant="h2" tone="inverse">
                 {user.fullName}
               </Text>

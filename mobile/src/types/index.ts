@@ -61,6 +61,16 @@ export interface ArtisanProfile {
   completedJobs: number;
   /** "Featured artisan": set by Cloud Functions once completedJobs reaches the threshold. */
   featured?: boolean;
+  /** When the badge was earned (Cloud Functions). */
+  featuredSince?: number | null;
+  /** Warned that the badge conditions aren't met; it goes after the grace days (Cloud Functions). */
+  featuredWarnedAt?: number | null;
+  /** When the badge was last removed; getting it back needs the recent jobs too (Cloud Functions). */
+  featuredLostAt?: number | null;
+  /** Jobs completed in the last FEATURED_KEEP_DAYS (Cloud Functions). */
+  recentJobs?: number;
+  /** Jobs called off after being hired in the last FEATURED_KEEP_DAYS (Cloud Functions). */
+  recentCancels?: number;
   /** The request they were last hired for, set by the customer with the hiring (one job at a time). */
   activeJob?: string;
   rating: number;
@@ -81,6 +91,12 @@ export interface SupportContacts {
   featuredMinJobs?: number;
   /** The rating a featured artisan must be above (default FEATURED_MIN_RATING). */
   featuredMinRating?: number;
+  /** Keeping the badge: the days checked, the jobs needed in them, the most
+   *  jobs called off after being hired, and the grace after a warning. */
+  featuredKeepDays?: number;
+  featuredKeepJobs?: number;
+  featuredMaxCancels?: number;
+  featuredGraceDays?: number;
   /** Open requests a customer may have at once (dashboard setting). */
   maxOpenRequests?: number;
   /** New accounts prove their number with an SMS code (dashboard switch; on unless set to false). */

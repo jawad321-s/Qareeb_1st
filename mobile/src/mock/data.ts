@@ -65,6 +65,9 @@ export const MOCK_ARTISAN_PROFILE: ArtisanProfile = {
   premium: true,
   completedJobs: 214,
   featured: true,
+  featuredSince: Date.now() - 90 * 24 * 3600 * 1000,
+  recentJobs: 6,
+  recentCancels: 0,
   rating: 4.8,
   ratingCount: 214,
 };

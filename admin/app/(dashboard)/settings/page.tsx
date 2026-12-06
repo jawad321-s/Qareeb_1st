@@ -122,17 +122,31 @@ export default function SettingsPage() {
 /** Defaults for the "featured artisan" badge (Cloud Functions use the same). */
 const FEATURED_MIN_JOBS = 10;
 const FEATURED_MIN_RATING = 4;
+/** Keeping the badge (Cloud Functions: FEATURED_KEEP_DAYS, …). */
+const KEEP = [
+  { key: 'featuredKeepDays', label: 'set.featuredKeepDays', def: 14, min: 1, max: 90 },
+  { key: 'featuredKeepJobs', label: 'set.featuredKeepJobs', def: 4, min: 0, max: 100 },
+  { key: 'featuredMaxCancels', label: 'set.featuredMaxCancels', def: 2, min: 0, max: 100 },
+  { key: 'featuredGraceDays', label: 'set.featuredGraceDays', def: 7, min: 1, max: 30 },
+] as const;
+type KeepKey = (typeof KEEP)[number]['key'];
+const keepDefaults = () => Object.fromEntries(KEEP.map((k) => [k.key, String(k.def)])) as Record<KeepKey, string>;
 
 /**
  * settings/platform.featuredMinJobs / featuredMinRating: an artisan becomes
  * featured with at least this many completed jobs AND a rating above this.
- * Cloud Functions recount every artisan within a minute of a change.
+ * featuredKeepDays / featuredKeepJobs / featuredMaxCancels / featuredGraceDays:
+ * to keep it, that many jobs in the last days and no more cancellations after
+ * being hired; otherwise a warning, and the badge goes after the grace days.
+ * Cloud Functions recount every artisan within a minute of a change to the
+ * first two, and check featured artisans every hour.
  */
 function FeaturedSettings() {
   const { t } = useT();
   const live = isLive();
   const [jobs, setJobs] = useState(String(FEATURED_MIN_JOBS));
   const [rating, setRating] = useState(String(FEATURED_MIN_RATING));
+  const [keep, setKeep] = useState(keepDefaults);
   const [loaded, setLoaded] = useState(!live);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
 
@@ -146,6 +160,14 @@ function FeaturedSettings() {
         const r = snap.get('featuredMinRating');
         setJobs(String(Number.isInteger(n) && n > 0 ? n : FEATURED_MIN_JOBS));
         setRating(String(typeof r === 'number' && r >= 0 && r < 5 ? r : FEATURED_MIN_RATING));
+        setKeep(
+          Object.fromEntries(
+            KEEP.map((k) => {
+              const v = snap.get(k.key);
+              return [k.key, String(Number.isInteger(v) && v >= k.min && v <= k.max ? v : k.def)];
+            }),
+          ) as Record<KeepKey, string>,
+        );
         setLoaded(true);
       },
       () => setLoaded(true),
@@ -154,7 +176,9 @@ function FeaturedSettings() {
 
   const n = Number(jobs);
   const r = Number(rating.replace(',', '.'));
-  const valid = Number.isInteger(n) && n >= 1 && n <= 1000 && Number.isFinite(r) && r >= 0 && r < 5;
+  const keepNumbers = KEEP.map((k) => ({ ...k, value: Number(keep[k.key]) }));
+  const keepValid = keepNumbers.every((k) => keep[k.key].trim() !== '' && Number.isInteger(k.value) && k.value >= k.min && k.value <= k.max);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 1000 && Number.isFinite(r) && r >= 0 && r < 5 && keepValid;
 
   const save = async () => {
     if (!valid) return;
@@ -162,7 +186,14 @@ function FeaturedSettings() {
     setState('saving');
     try {
       const rounded = Math.round(r * 10) / 10;
-      if (live && db) await setDoc(doc(db, 'settings', 'platform'), { featuredMinJobs: n, featuredMinRating: rounded, updatedAt: Date.now() }, { merge: true });
+      const keepValues = Object.fromEntries(keepNumbers.map((k) => [k.key, k.value]));
+      if (live && db) {
+        await setDoc(
+          doc(db, 'settings', 'platform'),
+          { featuredMinJobs: n, featuredMinRating: rounded, ...keepValues, updatedAt: Date.now() },
+          { merge: true },
+        );
+      }
       setState('saved');
     } catch {
       setState('failed');
@@ -194,6 +225,15 @@ function FeaturedSettings() {
       <div className="space-y-4">
         {field(t('set.featuredMinJobs'), jobs, setJobs, { min: 1, max: 1000, inputMode: 'numeric' })}
         {field(t('set.featuredMinRating'), rating, setRating, { min: 0, max: 4.9, step: 0.1, inputMode: 'decimal' })}
+      </div>
+      <h3 className="mt-6 text-sm font-semibold">{t('set.featuredKeep')}</h3>
+      <p className="mb-4 mt-1 text-xs text-muted">{t('set.featuredKeepHint')}</p>
+      <div className="space-y-4">
+        {KEEP.map((k) => (
+          <div key={k.key}>
+            {field(t(k.label), keep[k.key], (v) => setKeep((prev) => ({ ...prev, [k.key]: v })), { min: k.min, max: k.max, inputMode: 'numeric' })}
+          </div>
+        ))}
       </div>
       <div className="mt-6 flex items-center justify-end gap-3">
         {!valid && <span className="text-sm text-red-500">{t('set.featuredInvalid')}</span>}

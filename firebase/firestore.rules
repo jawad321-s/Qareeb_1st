@@ -122,6 +122,9 @@ service cloud.firestore {
                                 // The job count and the featured badge are counted by Cloud Functions.
                                 && incoming().get('completedJobs', 0) == (resource == null ? 0 : existing().get('completedJobs', 0))
                                 && incoming().get('featured', false) == (resource == null ? false : existing().get('featured', false))
+                                // So are the badge's dates and recent figures (keeping the badge).
+                                && !(resource == null ? incoming().keys() : incoming().diff(existing()).affectedKeys())
+                                      .hasAny(['featuredSince', 'featuredWarnedAt', 'featuredLostAt', 'recentJobs', 'recentCancels'])
                                 // The current job is set by the hiring, never by the artisan.
                                 && incoming().get('activeJob', '') == (resource == null ? '' : existing().get('activeJob', '')))
                               || isAdmin());

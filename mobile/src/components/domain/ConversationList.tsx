@@ -8,7 +8,7 @@ import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
 import { CardSkeleton } from '../feedback/Skeleton';
 import { EmptyState } from '../feedback/EmptyState';
-import { useConversations, useHideConversation, useUser } from '@/hooks/queries';
+import { useConversations, useHideConversation, useIsFeatured, useUser } from '@/hooks/queries';
 import { useToast } from '../feedback/Toast';
 import { confirmAction } from '@/lib/confirm';
 import { useAuth } from '@/store/auth';
@@ -91,6 +91,7 @@ function ConversationRow({ conversation, myId }: { conversation: Conversation; m
   const deleteChat = useDeleteChat();
   const { request, lastMessage, otherUserId } = conversation;
   const { data: other } = useUser(otherUserId);
+  const featured = useIsFeatured(otherUserId);
   const open = isChatOpen(request.status);
   const unread = !!lastMessage && !lastMessage.read && lastMessage.senderId !== myId;
   const preview = lastMessage
@@ -105,7 +106,7 @@ function ConversationRow({ conversation, myId }: { conversation: Conversation; m
       // Press and hold: delete this chat (for me).
       onLongPress={() => void deleteChat(myId, request.id)}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Avatar uri={other?.photoUrl} name={other?.fullName} size={50} verified={other?.verified} />
+      <Avatar uri={other?.photoUrl} name={other?.fullName} size={50} verified={other?.verified} featured={featured} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text variant="bodyMedium" numberOfLines={1} style={{ flex: 1 }}>

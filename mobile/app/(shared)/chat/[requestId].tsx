@@ -14,7 +14,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { Avatar } from '@/components/ui/Avatar';
 import { usePhotoViewer } from '@/components/ui/PhotoViewer';
 import { AnchoredMenu, measureAnchor, type AnchorRect, type Measurable } from '@/components/ui/AnchoredMenu';
-import { useDeleteMessage, useMarkChatRead, useMessages, useRequest, useSendMessage, useUser } from '@/hooks/queries';
+import { useDeleteMessage, useMarkChatRead, useIsFeatured, useMessages, useRequest, useSendMessage, useUser } from '@/hooks/queries';
 import { useToast } from '@/components/feedback/Toast';
 import { isChatOpen } from '@/lib/requestRules';
 import { config } from '@/lib/config';
@@ -70,6 +70,7 @@ export default function Chat() {
   // The other party: the assigned artisan for a customer, the customer for an artisan.
   const otherId = request ? (me.uid === request.customerId ? request.acceptedArtisanId : request.customerId) : undefined;
   const { data: other } = useUser(otherId);
+  const otherFeatured = useIsFeatured(otherId);
   // Once the job is completed or cancelled the thread is kept, read-only.
   const open = request ? isChatOpen(request.status) : false;
   const byId = useMemo(() => new Map((messages ?? []).map((m) => [m.id, m])), [messages]);
@@ -244,7 +245,7 @@ export default function Chat() {
                 }}
                 style={{ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start', alignItems: 'flex-end', gap: 8 }}
               >
-                {!mine && <Avatar uri={other?.photoUrl} name={other?.fullName} size={28} />}
+                {!mine && <Avatar uri={other?.photoUrl} name={other?.fullName} size={28} featured={otherFeatured} />}
                 <Pressable
                   ref={(node) => {
                     bubbles.current[m.id] = node as Measurable;

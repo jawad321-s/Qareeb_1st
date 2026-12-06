@@ -15,7 +15,7 @@ import { OfferCard } from '@/components/domain/OfferCard';
 import { PersonRow } from '@/components/domain/PersonRow';
 import { ReportLink } from '@/components/domain/ReportLink';
 import { CardSkeleton } from '@/components/feedback/Skeleton';
-import { useRequest, useOffers, useAcceptOffer, useRejectOffer, useCancelRequest, useCreateRequest, useHasReviewed, useUser } from '@/hooks/queries';
+import { useRequest, useOffers, useAcceptOffer, useRejectOffer, useCancelRequest, useCreateRequest, useHasReviewed, useIsFeatured, useUser } from '@/hooks/queries';
 import { useAuth } from '@/store/auth';
 import { usePastArtisans } from '@/hooks/usePastArtisans';
 import { useToast } from '@/components/feedback/Toast';
@@ -46,6 +46,7 @@ export default function RequestDetail() {
   // Which reason sheet is open: cancelling the request, or declining an offer.
   const [asking, setAsking] = useState<{ kind: 'cancel' } | { kind: 'reject'; offerId: string } | null>(null);
   const { data: acceptedArtisan } = useUser(request?.acceptedArtisanId);
+  const acceptedFeatured = useIsFeatured(request?.acceptedArtisanId);
 
   if (isLoading || !request) {
     return (
@@ -270,6 +271,7 @@ export default function RequestDetail() {
                 rating={acceptedArtisan.rating}
                 ratingCount={acceptedArtisan.ratingCount}
                 verified={acceptedArtisan.verified}
+                featured={acceptedFeatured}
                 size={52}
                 onPress={() => router.push(`/(shared)/artisan/${acceptedArtisan.uid}`)}
               />

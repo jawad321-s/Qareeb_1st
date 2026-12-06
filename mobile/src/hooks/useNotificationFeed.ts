@@ -50,6 +50,13 @@ const TYPE_STYLE: Record<string, { icon: IconName; color?: string }> = {
   // From the Qareeb team (admin dashboard), and the featured-artisan badge.
   system: { icon: 'megaphone', color: '#7C3AED' },
   becameFeatured: { icon: 'star-filled', color: '#D97706' },
+  // Keeping the badge: a warning, the conditions met again, the badge removed.
+  featuredAtRisk: { icon: 'alert-circle', color: '#D97706' },
+  featuredKept: { icon: 'check-circle', color: '#10B981' },
+  featuredLost: { icon: 'star', color: '#EF4444' },
+  // The account suspended / active again (admin dashboard).
+  accountSuspended: { icon: 'lock', color: '#EF4444' },
+  accountReactivated: { icon: 'check-circle', color: '#10B981' },
   // The artisan's plan ends soon / has ended.
   planEndingSoon: { icon: 'clock', color: '#D97706' },
   planEnded: { icon: 'credit-card', color: '#EF4444' },

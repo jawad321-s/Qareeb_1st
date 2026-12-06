@@ -24,8 +24,15 @@ import { useT } from '@/i18n';
 import { NotificationBell } from '@/components/domain/NotificationBell';
 import { MessagesButton } from '@/components/domain/MessagesButton';
 import { SupportButton } from '@/components/domain/SupportButton';
-import { FeaturedCard } from '@/components/domain/FeaturedCard';
-import { FEATURED_MIN_JOBS, FEATURED_MIN_RATING } from '@/lib/dispatch';
+import { FeaturedCard, KeepBadgeCard } from '@/components/domain/FeaturedCard';
+import {
+  FEATURED_GRACE_DAYS,
+  FEATURED_KEEP_DAYS,
+  FEATURED_KEEP_JOBS,
+  FEATURED_MAX_CANCELS,
+  FEATURED_MIN_JOBS,
+  FEATURED_MIN_RATING,
+} from '@/lib/dispatch';
 import { formatMoney } from '@/lib/format';
 import { incomeSummary } from '@/lib/income';
 import { daysLabel, planNameOf } from '@/lib/plans';
@@ -57,6 +64,13 @@ export default function ArtisanDashboard() {
   const featuredMin = platform?.featuredMinJobs ?? FEATURED_MIN_JOBS;
   const featuredRating = platform?.featuredMinRating ?? FEATURED_MIN_RATING;
   const completedJobs = Math.max(profile.data?.profile.completedJobs ?? 0, history.data?.completed.length ?? 0);
+  // Keeping the badge: the server's counts over the last days, against the dashboard's numbers.
+  const me = profile.data?.profile;
+  const featured = me?.featured === true;
+  const keepDays = platform?.featuredKeepDays ?? FEATURED_KEEP_DAYS;
+  const keepJobs = platform?.featuredKeepJobs ?? FEATURED_KEEP_JOBS;
+  const maxCancels = platform?.featuredMaxCancels ?? FEATURED_MAX_CANCELS;
+  const myRating = rating?.count ? rating.average : 0;
 
   // Artisans are matched to jobs by distance, so ask for the device location
   // the first time the app opens (once per account; the chip below re-opens it).
@@ -89,7 +103,7 @@ export default function ArtisanDashboard() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               {/* Tap the photo to edit the profile. */}
               <Pressable onPress={() => router.push('/(shared)/edit-profile')} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('profile.editProfile')}>
-                <Avatar uri={user.photoUrl} name={user.fullName} size={46} verified={user.verified} />
+                <Avatar uri={user.photoUrl} name={user.fullName} size={46} verified={user.verified} featured={featured} />
               </Pressable>
               <View style={{ flex: 1 }}>
                 <Text variant="caption" tone="muted">
@@ -170,15 +184,34 @@ export default function ArtisanDashboard() {
           ))}
         </View>
 
-        {/* How far from the "featured artisan" badge; gone once it is earned. */}
-        {profile.data && profile.data.profile.featured !== true && (
+        {/* How far from the "featured artisan" badge; once earned, how they
+            stand on keeping it (and the days left after a warning). */}
+        {me && !featured && (
           <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
             <FeaturedCard
               featured={false}
               completed={completedJobs}
               threshold={featuredMin}
-              rating={rating?.count ? rating.average : 0}
+              rating={myRating}
               minRating={featuredRating}
+              regain={me.featuredLostAt ? { done: me.recentJobs ?? 0, total: keepJobs, days: keepDays } : undefined}
+              cancels={{ done: me.recentCancels ?? 0, max: maxCancels }}
+            />
+          </View>
+        )}
+        {me && featured && (
+          <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
+            <KeepBadgeCard
+              recentJobs={me.recentJobs ?? 0}
+              keepJobs={keepJobs}
+              keepDays={keepDays}
+              rating={myRating}
+              minRating={featuredRating}
+              recentCancels={me.recentCancels ?? 0}
+              maxCancels={maxCancels}
+              since={me.featuredSince}
+              warnedAt={me.featuredWarnedAt}
+              graceDays={platform?.featuredGraceDays ?? FEATURED_GRACE_DAYS}
             />
           </View>
         )}

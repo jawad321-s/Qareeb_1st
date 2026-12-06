@@ -78,6 +78,11 @@ export const mockApi = {
     return clone({ user, profile: { ...MOCK_ARTISAN_PROFILE, uid: user.uid, rating: user.rating, ratingCount: user.ratingCount, available: demoAvailable } });
   },
 
+  /** Demo: the sample artisan (art_1, 214 jobs) is the featured one. */
+  async getFeaturedArtisanIds(): Promise<string[]> {
+    return ['art_1'];
+  },
+
   async getRecommendedArtisans(): Promise<AppUser[]> {
     await delay();
     return clone([...MOCK_ARTISANS].sort((a, b) => b.rating - a.rating));

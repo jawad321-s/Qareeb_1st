@@ -141,6 +141,9 @@ async function requestsSentTo(uid: string) {
   throw failure;
 }
 
+/** A whole number set in the dashboard, when it is in range (else the app's default applies). */
+const wholeIn = (v: unknown, min: number, max: number) => (Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? (v as number) : undefined);
+
 export const firebaseApi: typeof mockApi = {
   async getCurrentUser(): Promise<AppUser> {
     // Identity comes from the app session (Firebase Auth wiring is a later slice).
@@ -171,6 +174,12 @@ export const firebaseApi: typeof mockApi = {
       ? withId<ArtisanProfile>(pSnap.id, pSnap.data())
       : ({ uid: id, rating: user.rating, ratingCount: user.ratingCount } as ArtisanProfile);
     return { user, profile };
+  },
+
+  /** Artisans carrying the "Featured" badge now: their photo gets a gold frame. */
+  async getFeaturedArtisanIds(): Promise<string[]> {
+    const snap = await getDocs(query(collection(db(), 'artisanProfiles'), where('featured', '==', true)));
+    return snap.docs.map((d) => d.id);
   },
 
   async getRecommendedArtisans(): Promise<AppUser[]> {
@@ -487,6 +496,10 @@ export const firebaseApi: typeof mockApi = {
       supportEmail: v.supportEmail || undefined,
       featuredMinJobs: Number.isInteger(v.featuredMinJobs) && v.featuredMinJobs > 0 ? v.featuredMinJobs : undefined,
       featuredMinRating: Number.isFinite(v.featuredMinRating) && v.featuredMinRating >= 0 && v.featuredMinRating < 5 ? v.featuredMinRating : undefined,
+      featuredKeepDays: wholeIn(v.featuredKeepDays, 1, 90),
+      featuredKeepJobs: wholeIn(v.featuredKeepJobs, 0, 100),
+      featuredMaxCancels: wholeIn(v.featuredMaxCancels, 0, 100),
+      featuredGraceDays: wholeIn(v.featuredGraceDays, 1, 30),
       maxOpenRequests: Number.isInteger(v.maxOpenRequests) && v.maxOpenRequests > 0 ? v.maxOpenRequests : undefined,
       smsSignUp: v.smsSignUp !== false,
     };

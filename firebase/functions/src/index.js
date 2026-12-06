@@ -13,6 +13,9 @@
 //  • checkAccount       → after a failed sign-in: does the number have an account? (callable)
 //  • a completed job or a new review recounts the artisan's jobs and rating
 //    (featured badge: 10 jobs and a rating above 4)
+//  • dispatchTick also checks hourly that featured artisans keep the badge
+//    (in the last 14 days: 4 jobs, rating above 4, at most 2 jobs called off
+//    after being hired); short of it: a warning, and 7 days later it goes
 //  • adminManageUser    → the dashboard's user management (callable, admins only)
 //  • deleteMyAccount    → a user deletes their own account from the app (callable);
 //                         kept and marked deleted (soft delete)
@@ -35,7 +38,7 @@ import { ACTIVE_STATUSES, REGION } from './config.js';
 import { offerOpenRequests, runDispatchTick, startDispatch, withdrawOffersOnHire } from './dispatch.js';
 import { notifyUsers } from './notify.js';
 import { notifyOfferClosed, notifyRequestCancelled } from './handlers.js';
-import { backfillFeatured, onArtisanRated, onJobCompleted } from './featured.js';
+import { backfillFeatured, onArtisanRated, onJobCompleted, recordJobEnd, refreshFeatured, reviewFeatured } from './featured.js';
 import { manageUser, migrateSuspendedLogins } from './adminUsers.js';
 import { deliverBroadcast } from './broadcast.js';
 import { removePlainChats } from './chatCleanup.js';
@@ -67,6 +70,9 @@ export const dispatchTick = onSchedule({ schedule: 'every 1 minutes', timeZone: 
   await sweepDeletedLogins(db, getAuth()).catch((e) => logger.error('Deleted-login sweep failed', e));
   // Hourly: artisans whose plan ends within 3 days, or has ended, are told (once each).
   await remindEndingPlans(db).catch((e) => logger.error('Plan reminders failed', e));
+  // Hourly: featured artisans still meeting the conditions keep the badge;
+  // otherwise a warning, then it is removed after the grace days.
+  await reviewFeatured(db).catch((e) => logger.error('Featured review failed', e));
   await runDispatchTick(db);
 });
 
@@ -98,9 +104,17 @@ export const onRequestUpdated = onDocumentUpdated('requests/{requestId}', async 
       // Both sides are asked to rate each other.
       await notifyUsers(db, [after.customerId], 'completed', { title: after.title }, customerRoute);
       await notifyUsers(db, [after.acceptedArtisanId], 'completed', { title: after.title }, artisanRoute);
-      // Counts towards the featured badge.
+      // Counts towards the featured badge (at the server's time).
+      await recordJobEnd(db, id, after).catch((e) => logger.error('Recording the completion failed', e));
       return onJobCompleted(db, after.acceptedArtisanId);
     case 'CANCELLED':
+      // Called off by the artisan after being hired: counts against keeping
+      // the featured badge.
+      if (after.acceptedArtisanId && after.cancelledBy === after.acceptedArtisanId) {
+        await recordJobEnd(db, id, after)
+          .then(() => refreshFeatured(db, after.acceptedArtisanId))
+          .catch((e) => logger.error('Recording the cancellation failed', e));
+      }
       return notifyRequestCancelled(db, id, after);
   }
 });

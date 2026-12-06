@@ -20,6 +20,16 @@ export const REQUIRE_VERIFIED = process.env.REQUIRE_VERIFIED !== 'false';
 export const FEATURED_MIN_JOBS = 10;
 export const FEATURED_MIN_RATING = 4;
 export const FEATURED_BONUS_KM = STEP_KM;
+// Keeping the badge: every FEATURED_KEEP_DAYS a featured artisan needs at
+// least FEATURED_KEEP_JOBS completed jobs, the rating above FEATURED_MIN_RATING
+// and no more than FEATURED_MAX_CANCELS jobs they called off after being hired.
+// Falling short brings a warning; still short FEATURED_GRACE_DAYS later, the
+// badge is removed (it comes back once the conditions are met again). The
+// dashboard can change all four (settings/platform.featuredKeepDays, …).
+export const FEATURED_KEEP_DAYS = 14;
+export const FEATURED_KEEP_JOBS = 4;
+export const FEATURED_MAX_CANCELS = 2;
+export const FEATURED_GRACE_DAYS = 7;
 
 // Artisans' working hours (artisanProfiles.availability) are read in this zone.
 export const TIME_ZONE = 'Asia/Hebron';

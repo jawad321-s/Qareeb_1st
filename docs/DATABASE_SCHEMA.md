@@ -89,7 +89,12 @@ name, photo or rating changes.
 | `idDocuments` | `{ frontUrl, backUrl, verified }` | KYC |
 | `verificationStatus` | `'unsubmitted' \| 'pending' \| 'approved' \| 'rejected'` | |
 | `premium` | boolean | subscription badge |
-| `completedJobs` | number | denormalized; the artisan's app refreshes it from their job history |
+| `completedJobs` | number | counted by Cloud Functions from the requests (completed) |
+| `featured` | boolean? | "Featured artisan" badge, set by Cloud Functions: at least `featuredMinJobs` completed jobs and a rating above `featuredMinRating`. Gold frame on the photo, offers shown first, requests one step (2 min / 2 km) earlier |
+| `featuredSince` | number? (ms) | when the badge was earned; a new holder has `featuredKeepDays` to show the recent jobs |
+| `featuredWarnedAt` | number? (ms) | set when a featured artisan stops meeting the keep conditions (and told); cleared when met again; the badge is removed `featuredGraceDays` after it |
+| `featuredLostAt` | number? (ms) | when the badge was removed; getting it back also needs `featuredKeepJobs` jobs in the last `featuredKeepDays` |
+| `recentJobs` / `recentCancels` | number | in the last `featuredKeepDays`: jobs completed, and jobs the artisan called off after being hired (Cloud Functions, hourly and on each job/review) |
 | `activeJob` | string? | the request the artisan was last hired for, set by the customer in the same write as the hiring. One job at a time: while that job is in progress (ACCEPTED, ON_THE_WAY or WORKING, changed within 48 h) the rules refuse their new offers and another hiring |
 | `rating` / `ratingCount` | number | |
 
@@ -107,6 +112,13 @@ new requests or services.
 `{ supportPhone?, supportWhatsApp?, supportEmail?, updatedAt }`: set in the
 admin dashboard → Settings, shown on the app's Help screen. Readable by anyone,
 written only by admins.
+
+The featured badge's numbers are kept here too (admin dashboard → Settings →
+Featured artisans; defaults in brackets): `featuredMinJobs` (10) and
+`featuredMinRating` (4) to earn it; to keep it, in the last `featuredKeepDays`
+(14) at least `featuredKeepJobs` (4) completed jobs and no more than
+`featuredMaxCancels` (2) jobs called off after being hired, with
+`featuredGraceDays` (7) between the warning and the removal.
 
 ## `services/{serviceId}`
 `{ id, categoryId, name: {ar,en}, description: {ar,en}, icon, basePriceFrom, active, popular }`
@@ -131,6 +143,9 @@ written only by admins.
 | `acceptedOfferId` | string? | |
 | `acceptedArtisanId` | string? | |
 | `offerCount` | number | denormalized |
+| `completedAt` | number? (ms) | set with `COMPLETED`; one dated ahead is brought back to the server's time by Cloud Functions |
+| `cancelledBy` | string? | who called it off (customer, or the hired artisan) |
+| `cancelledAt` | number? (ms) | stamped by Cloud Functions (expiry, or the hired artisan calling it off; the app cannot write it) |
 | `createdAt` / `updatedAt` | Timestamp | |
 
 **`RequestStatus` enum:**
@@ -200,6 +215,8 @@ Defined in [`firebase/firestore.indexes.json`](../firebase/firestore.indexes.jso
 | `requests` | `status ASC, geohash ASC` | artisan nearby feed |
 | `requests` | `customerId ASC, createdAt DESC` | customer request history |
 | `requests` | `categoryId ASC, status ASC, createdAt DESC` | admin filtering |
+| `requests` | `acceptedArtisanId ASC, status ASC, completedAt ASC` | featured badge: jobs completed in the last days |
+| `requests` | `acceptedArtisanId ASC, cancelledBy ASC, cancelledAt ASC` | featured badge: jobs called off after being hired |
 | `offers` | `requestId ASC, createdAt DESC` | offer comparison |
 | `offers` | `artisanId ASC, status ASC, createdAt DESC` | artisan offer list |
 | `reviews` | `targetId ASC, createdAt DESC` | profile reviews |

@@ -13,6 +13,7 @@
 // before, and the sign-in on the token must be that recent. An account its
 // owner deleted (status "deleted") is only kept for the records: no actions.
 import { HttpsError } from 'firebase-functions/v2/https';
+import { notifyUsers } from './notify.js';
 
 export const ACTIONS = ['suspend', 'reactivate', 'verify', 'unverify'];
 
@@ -55,11 +56,15 @@ export async function manageUser(db, auth, caller, data, now = Date.now()) {
       const reason = typeof data.reason === 'string' ? data.reason.trim().slice(0, 300) : '';
       await userRef.update({ status: 'suspended', suspendedAt: now, suspendReason: reason || null, updatedAt: now });
       result = { withdrawnOffers: await withdrawPendingOffers(db, uid) };
+      // The user is told (with the reason, when given); tapping it opens the
+      // suspended screen, which leads to the support chat.
+      await notifyUsers(db, [uid], 'accountSuspended', { reason }, { route: '/suspended' });
       break;
     }
     case 'reactivate':
       await setSuspended(auth, uid, false);
       await userRef.update({ status: 'active', suspendedAt: null, suspendReason: null, updatedAt: now });
+      await notifyUsers(db, [uid], 'accountReactivated', {}, { route: '/' });
       break;
     case 'verify':
     case 'unverify': {

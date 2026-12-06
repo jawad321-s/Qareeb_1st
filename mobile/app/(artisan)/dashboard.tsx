@@ -170,11 +170,11 @@ export default function ArtisanDashboard() {
           ))}
         </View>
 
-        {/* Featured artisan: the badge, or how far from it */}
-        {profile.data && (
+        {/* How far from the "featured artisan" badge; gone once it is earned. */}
+        {profile.data && profile.data.profile.featured !== true && (
           <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
             <FeaturedCard
-              featured={profile.data.profile.featured === true}
+              featured={false}
               completed={completedJobs}
               threshold={featuredMin}
               rating={rating?.count ? rating.average : 0}

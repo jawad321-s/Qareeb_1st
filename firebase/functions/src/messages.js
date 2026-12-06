@@ -138,6 +138,21 @@ export const MESSAGES = {
       body: "You can't send new offers until you subscribe. Pick a plan on the Subscription page.",
     }),
   },
+  // The team suspended / reactivated the account from the dashboard.
+  accountSuspended: {
+    ar: (p) => ({
+      title: 'تم إيقاف حسابك',
+      body: `أوقف فريق قريب حسابك.${p.reason ? ` السبب: ${clip(p.reason)}.` : ''} للاستفسار تواصل مع فريق الدعم من التطبيق.`,
+    }),
+    en: (p) => ({
+      title: 'Your account has been suspended',
+      body: `The Qareeb team suspended your account.${p.reason ? ` Reason: ${clip(p.reason)}.` : ''} To ask about it, contact the support team in the app.`,
+    }),
+  },
+  accountReactivated: {
+    ar: () => ({ title: 'تمت إعادة تفعيل حسابك ✅', body: 'يمكنك الآن استخدام التطبيق كالمعتاد.' }),
+    en: () => ({ title: 'Your account is active again ✅', body: 'You can use the app as usual.' }),
+  },
   becameFeatured: {
     ar: (p) => ({ title: 'مبروك! صرت حرفياً مميزاً ⭐', body: `أكملت ${p.jobs} طلبات وتقييمك أعلى من ${p.rating ?? 4}، فصار عندك شارة "حرفي مميز" وتصلك الطلبات الجديدة قبل غيرك.` }),
     en: (p) => ({ title: "Congratulations, you're a featured artisan ⭐", body: `${p.jobs} jobs done and a rating above ${p.rating ?? 4}: you now carry the "Featured" badge and get new requests before others.` }),

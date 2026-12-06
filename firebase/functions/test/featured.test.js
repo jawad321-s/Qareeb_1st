@@ -9,7 +9,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 
 process.env.PUSH_DRY_RUN = 'true';
 const { refreshArtisanStats, onJobCompleted, onArtisanRated, backfillFeatured, featuredThreshold, featuredCriteria } = await import('../src/featured.js');
-const { findArtisans, startDispatch } = await import('../src/dispatch.js');
+const { findArtisans, startDispatch, runDispatchTick } = await import('../src/dispatch.js');
 initializeApp({ projectId: 'demo-featured' });
 const db = getFirestore();
 const at = (km) => ({ latitude: 31.9038 + km / 111.2, longitude: 35.2034 });
@@ -128,4 +128,23 @@ test('10 jobs are not enough with a rating of 4 or less; a better rating brings 
 
 test('reviews of customers change nothing', async () => {
   assert.equal(await onArtisanRated(db, 'c'), null);
+});
+
+test('a featured artisan gets a request one step (2 minutes) before an ordinary one at the same distance', async () => {
+  const MIN = 60_000;
+  await artisan('fast9', 9, { categoryIds: ['roofing'], featured: true });
+  await artisan('slow9', 9, { categoryIds: ['roofing'] });
+  const t0 = 10_000_000;
+  const req = { customerId: 'c_roof', title: 'Roof', categoryId: 'roofing', status: 'PENDING', offerCount: 0, location: at(0) };
+  await db.doc('requests/roof1').set(req);
+  const sent = async () => ((await db.doc('requests/roof1').get()).get('notifiedArtisanIds') ?? []).sort();
+  await startDispatch(db, 'roof1', req, t0); // 2 km (featured 4 km): nobody
+  assert.deepEqual(await sent(), []);
+  await runDispatchTick(db, t0 + 4 * MIN); // 6 km (featured 8 km): nobody yet
+  assert.deepEqual(await sent(), []);
+  await runDispatchTick(db, t0 + 6 * MIN); // 8 km (featured 10 km): the featured artisan only
+  assert.deepEqual(await sent(), ['fast9']);
+  await runDispatchTick(db, t0 + 8 * MIN); // 10 km: now the ordinary one too
+  assert.deepEqual(await sent(), ['fast9', 'slow9']);
+  await db.doc('requests/roof1').update({ status: 'CANCELLED' });
 });

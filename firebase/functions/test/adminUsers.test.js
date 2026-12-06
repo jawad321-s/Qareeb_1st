@@ -63,7 +63,14 @@ test('suspend restricts the login (claim), marks the account and withdraws open 
   assert.equal((await user('auart')).status, 'suspended');
   assert.equal((await user('auart')).suspendReason, 'شكاوى متكررة');
   assert.equal((await db.doc('offers/o_auart').get()).get('status'), 'WITHDRAWN');
+  // The user is told, with the reason.
+  const inbox = async () => (await db.collection('users/auart/notifications').get()).docs.map((d) => d.data());
+  const suspended = (await inbox()).find((n) => n.type === 'accountSuspended');
+  assert.ok(suspended);
+  assert.ok(suspended.body.includes('شكاوى متكررة'));
+  assert.equal(suspended.data.route, '/suspended');
   await call({ action: 'reactivate', uid: 'auart' });
+  assert.ok((await inbox()).some((n) => n.type === 'accountReactivated'));
   assert.equal((await auth.getUser('auart')).disabled, false);
   assert.deepEqual((await auth.getUser('auart')).customClaims, { tier: 'x' });
   assert.equal((await user('auart')).status, 'active');

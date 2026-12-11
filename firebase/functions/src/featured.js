@@ -40,29 +40,68 @@ export async function featuredCriteria(db) {
 /** Kept for callers that only need the number of jobs. */
 export const featuredThreshold = async (db) => (await featuredCriteria(db)).minJobs;
 
-/** An artisan's average rating from the reviews written about them (0 when none). */
+const rounded = (average, count) => (count ? Math.round(Number(average) * 10) / 10 : 0);
+
+/**
+ * An artisan's average rating from the reviews written about them (0 when
+ * none). Counted by Firestore; if that query fails, from the reviews read one
+ * by one, so the badge never waits on it.
+ */
 async function ratingOf(db, artisanId) {
-  const agg = await db
-    .collection('reviews')
-    .where('targetId', '==', artisanId)
-    .aggregate({ average: AggregateField.average('rating'), count: AggregateField.count() })
-    .get();
-  const { average, count } = agg.data();
-  return { rating: count ? Math.round(Number(average) * 10) / 10 : 0, ratingCount: count };
+  const reviews = db.collection('reviews').where('targetId', '==', artisanId);
+  try {
+    const agg = await reviews.aggregate({ average: AggregateField.average('rating'), count: AggregateField.count() }).get();
+    const { average, count } = agg.data();
+    return { rating: rounded(average, count), ratingCount: count };
+  } catch (e) {
+    logger.warn('Featured: rating counted from the reviews instead', { artisanId, error: String(e) });
+    const stars = (await reviews.get()).docs.map((d) => Number(d.get('rating'))).filter((n) => Number.isFinite(n));
+    return { rating: rounded(stars.reduce((a, b) => a + b, 0) / (stars.length || 1), stars.length), ratingCount: stars.length };
+  }
 }
 
 /**
- * The artisan's last `keepDays`: jobs they completed, and jobs they called off
- * after being hired. Both times are the server's (see recordJobEnd).
+ * The artisan's jobs from their requests: completed in all, and in the last
+ * `keepDays` completed and called off by them after being hired (both times
+ * are the server's, see recordJobEnd). Same figures as workOf.
  */
-async function recentWork(db, artisanId, keepDays, now) {
+export function workFromRequests(requests, artisanId, keepDays, now) {
+  const since = now - keepDays * DAY_MS;
+  const inWindow = (t) => typeof t === 'number' && t >= since && t <= now;
+  let completedJobs = 0;
+  let recentJobs = 0;
+  let recentCancels = 0;
+  for (const r of requests) {
+    if (r.acceptedArtisanId !== artisanId) continue;
+    if (r.status === 'COMPLETED') {
+      completedJobs += 1;
+      if (inWindow(r.completedAt)) recentJobs += 1;
+    }
+    if (r.cancelledBy === artisanId && inWindow(r.cancelledAt)) recentCancels += 1;
+  }
+  return { completedJobs, recentJobs, recentCancels };
+}
+
+/**
+ * The same figures, counted by Firestore (cheap; the recent ones need the two
+ * indexes in firestore.indexes.json). If any count fails, e.g. while an index
+ * is still being built after a deploy, they come from the artisan's requests
+ * read one by one instead, so the badge never waits on an index.
+ */
+async function workOf(db, artisanId, keepDays, now) {
   const since = now - keepDays * DAY_MS;
   const theirs = db.collection('requests').where('acceptedArtisanId', '==', artisanId);
-  const [done, cancelled] = await Promise.all([
-    theirs.where('status', '==', 'COMPLETED').where('completedAt', '>=', since).where('completedAt', '<=', now).count().get(),
-    theirs.where('cancelledBy', '==', artisanId).where('cancelledAt', '>=', since).where('cancelledAt', '<=', now).count().get(),
-  ]);
-  return { recentJobs: done.data().count, recentCancels: cancelled.data().count };
+  try {
+    const [all, done, cancelled] = await Promise.all([
+      theirs.where('status', '==', 'COMPLETED').count().get(),
+      theirs.where('status', '==', 'COMPLETED').where('completedAt', '>=', since).where('completedAt', '<=', now).count().get(),
+      theirs.where('cancelledBy', '==', artisanId).where('cancelledAt', '>=', since).where('cancelledAt', '<=', now).count().get(),
+    ]);
+    return { completedJobs: all.data().count, recentJobs: done.data().count, recentCancels: cancelled.data().count };
+  } catch (e) {
+    logger.warn('Featured: jobs counted from the requests instead', { artisanId, error: String(e) });
+    return workFromRequests((await theirs.get()).docs.map((d) => d.data()), artisanId, keepDays, now);
+  }
 }
 
 /** What falls short of keeping the badge, for the warning. */
@@ -112,17 +151,16 @@ export async function refreshArtisanStats(db, artisanId, criteria, now = Date.no
   const ref = db.collection('artisanProfiles').doc(artisanId);
   const snap = await ref.get();
   if (!snap.exists) return null; // not an artisan
-  const [jobs, { rating, ratingCount }, { recentJobs, recentCancels }] = await Promise.all([
-    db.collection('requests').where('acceptedArtisanId', '==', artisanId).where('status', '==', 'COMPLETED').count().get(),
+  const [{ completedJobs, recentJobs, recentCancels }, { rating, ratingCount }] = await Promise.all([
+    workOf(db, artisanId, c.keepDays, now),
     ratingOf(db, artisanId),
-    recentWork(db, artisanId, c.keepDays, now),
   ]);
   const p = snap.data();
   const was = p.featured === true;
   const since = typeof p.featuredSince === 'number' ? p.featuredSince : null;
   const warnedAt = typeof p.featuredWarnedAt === 'number' ? p.featuredWarnedAt : null;
   const s = {
-    completedJobs: jobs.data().count,
+    completedJobs,
     rating,
     ratingCount,
     recentJobs,
@@ -198,22 +236,30 @@ export async function recordJobEnd(db, requestId, after, now = Date.now()) {
  * Returns null between runs.
  */
 export async function reviewFeatured(db, now = Date.now()) {
-  const marker = db.collection('meta').doc('featuredReview');
+  // A new marker name: the first run after this deploy counts everyone at once.
+  const marker = db.collection('meta').doc('featuredCheck');
   const last = (await marker.get()).get('at') ?? 0;
   if (now - last < CHECK_EVERY_MS) return null;
   await marker.set({ at: now });
   const criteria = await featuredCriteria(db);
   const artisans = await db.collection('artisanProfiles').get();
   const events = {};
+  const errors = [];
+  let featured = 0;
   for (const d of artisans.docs) {
     try {
       const r = await refreshArtisanStats(db, d.id, criteria, now);
       if (r?.event) events[r.event] = (events[r.event] ?? 0) + 1;
+      if (r?.featured) featured += 1;
     } catch (e) {
       logger.error('Featured check failed', { artisanId: d.id, error: String(e) });
+      errors.push({ artisanId: d.id, error: String(e).slice(0, 300) });
     }
   }
-  return { checked: artisans.size, ...events };
+  // What the last check found, to read in the Firebase console (meta/featuredCheck).
+  const result = { checked: artisans.size, featured, ...events, errors: errors.length };
+  await marker.set({ at: now, ...result, criteria, firstErrors: errors.slice(0, 5) });
+  return result;
 }
 
 /**
@@ -227,7 +273,9 @@ export async function backfillFeatured(db) {
   const meta = await metaRef.get();
   if (meta.exists && meta.get('threshold') === criteria.minJobs && meta.get('minRating') === criteria.minRating) return 0;
   const artisans = await db.collection('artisanProfiles').get();
-  for (const d of artisans.docs) await refreshArtisanStats(db, d.id, criteria);
+  for (const d of artisans.docs) {
+    await refreshArtisanStats(db, d.id, criteria).catch((e) => logger.error('Featured recount failed', { artisanId: d.id, error: String(e) }));
+  }
   await metaRef.set({ threshold: criteria.minJobs, minRating: criteria.minRating, doneAt: Date.now() });
   return artisans.size;
 }

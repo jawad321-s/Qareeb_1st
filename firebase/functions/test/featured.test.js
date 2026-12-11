@@ -8,7 +8,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 process.env.PUSH_DRY_RUN = 'true';
-const { refreshArtisanStats, refreshFeatured, onJobCompleted, onArtisanRated, backfillFeatured, featuredThreshold, featuredCriteria, reviewFeatured, recordJobEnd } =
+const { refreshArtisanStats, refreshFeatured, onJobCompleted, onArtisanRated, backfillFeatured, featuredThreshold, featuredCriteria, reviewFeatured, recordJobEnd, workFromRequests } =
   await import('../src/featured.js');
 const { findArtisans, startDispatch, runDispatchTick } = await import('../src/dispatch.js');
 initializeApp({ projectId: 'demo-featured' });
@@ -282,4 +282,30 @@ test('the hourly check gives the badge to an artisan who meets the conditions wh
   assert.equal(p.featured, true);
   assert.equal(p.completedJobs, 11);
   assert.ok((await inbox('missed')).some((n) => n.type === 'becameFeatured'));
+});
+
+test("counting from the requests one by one (when a Firestore count fails) gives Firestore's figures", async () => {
+  const t = Date.now() + 500 * DAY;
+  await artisan('both', 8, { featured: true, featuredSince: t - 30 * DAY });
+  await jobs('both', 10); // long ago, no completion time
+  await lately('both', 3, t - 2 * DAY, 'a');
+  await lately('both', 2, t - 20 * DAY, 'old');
+  await lately('both', 2, t - DAY, 'x', 'CANCELLED');
+  await db.doc('requests/both_cust').set({ customerId: 'c', acceptedArtisanId: 'both', status: 'CANCELLED', cancelledBy: 'c', cancelledAt: t - DAY });
+  await db.doc('requests/both_ahead').set({ customerId: 'c', acceptedArtisanId: 'both', status: 'COMPLETED', completedAt: t + DAY });
+  const counted = await refreshArtisanStats(db, 'both', undefined, t);
+  const docs = (await db.collection('requests').where('acceptedArtisanId', '==', 'both').get()).docs.map((d) => d.data());
+  assert.deepEqual(workFromRequests(docs, 'both', 14, t), { completedJobs: counted.completedJobs, recentJobs: counted.recentJobs, recentCancels: counted.recentCancels });
+  assert.deepEqual(workFromRequests(docs, 'both', 14, t), { completedJobs: 16, recentJobs: 3, recentCancels: 2 });
+});
+
+test('the hourly check writes what it found, to read in the Firebase console', async () => {
+  const t = Date.now() + 600 * DAY;
+  const r = await reviewFeatured(db, t);
+  const m = (await db.doc('meta/featuredCheck').get()).data();
+  assert.equal(m.at, t);
+  assert.equal(m.checked, r.checked);
+  assert.equal(m.featured, r.featured);
+  assert.equal(m.errors, 0);
+  assert.deepEqual(m.criteria, DEFAULTS);
 });

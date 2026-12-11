@@ -14,14 +14,16 @@ rem block that cmd parses before running any of them.
   call scripts\install-libraries.cmd firebase\functions
   if errorlevel 1 goto fail
   cd firebase
+  rem The Firebase tool's version is fixed: 15.39.0 (10 Dec 2026) failed to
+  rem publish with "An unexpected error"; 15.37.0 is the one that worked.
   rem Signs in to Firebase the first time (opens the browser: use the Google
   rem account that owns the qareeb-b9a54 project); after that it only says who
   rem is signed in.
-  call npx -y firebase-tools login
+  call npx -y firebase-tools@15.37.0 login
   if errorlevel 1 goto fail
   echo.
   echo Publishing. If it asks a question, press Enter.
-  call npx -y firebase-tools deploy --only functions,firestore:rules,firestore:indexes --project qareeb-b9a54
+  call npx -y firebase-tools@15.37.0 deploy --only functions,firestore:rules,firestore:indexes --project qareeb-b9a54
   if errorlevel 1 goto fail
   echo.
   echo Done. The Cloud Functions, the Firestore rules and indexes are published.

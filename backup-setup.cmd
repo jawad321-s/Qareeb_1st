@@ -9,23 +9,23 @@ title Qareeb - Database backups
 cd /d "%~dp0firebase"
 
 rem Signs in the first time (browser: the Google account that owns the project).
-call npx -y firebase-tools login
+call npx -y firebase-tools@15.37.0 login
 if errorlevel 1 goto fail
 
 echo Daily backup, kept 7 days...
-call npx -y firebase-tools firestore:backups:schedules:create --recurrence DAILY --retention 7d --project qareeb-b9a54
+call npx -y firebase-tools@15.37.0 firestore:backups:schedules:create --recurrence DAILY --retention 7d --project qareeb-b9a54
 echo.
 echo Weekly backup on Fridays, kept 14 weeks...
-call npx -y firebase-tools firestore:backups:schedules:create --recurrence WEEKLY --day-of-week FRIDAY --retention 98d --project qareeb-b9a54
+call npx -y firebase-tools@15.37.0 firestore:backups:schedules:create --recurrence WEEKLY --day-of-week FRIDAY --retention 98d --project qareeb-b9a54
 echo.
 echo (If a line above says the schedule already exists, that is fine: it was set up before.)
 echo.
 echo Backup schedules now:
-call npx -y firebase-tools firestore:backups:schedules:list --project qareeb-b9a54
+call npx -y firebase-tools@15.37.0 firestore:backups:schedules:list --project qareeb-b9a54
 if %errorlevel% neq 0 goto fail
 echo.
 echo Backups taken so far (the first one appears within a day):
-call npx -y firebase-tools firestore:backups:list --location eur3 --project qareeb-b9a54
+call npx -y firebase-tools@15.37.0 firestore:backups:list --location eur3 --project qareeb-b9a54
 echo.
 echo Done. The database is backed up automatically.
 pause

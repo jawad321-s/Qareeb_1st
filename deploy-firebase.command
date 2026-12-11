@@ -10,12 +10,14 @@ main() {
   bash scripts/update.sh || return 1
   bash scripts/install-libraries.sh firebase/functions || return 1
   cd firebase || return 1
+  # The Firebase tool's version is fixed: 15.39.0 (10 Dec 2026) failed to
+  # publish with "An unexpected error"; 15.37.0 is the one that worked.
   # Signs in to Firebase the first time (opens the browser: use the Google
   # account that owns the qareeb-b9a54 project); after that it only says who
   # is signed in.
-  npx -y firebase-tools login || return 1
+  npx -y firebase-tools@15.37.0 login || return 1
   echo; echo "Publishing. If it asks a question, press Enter."
-  npx -y firebase-tools deploy --only functions,firestore:rules,firestore:indexes --project qareeb-b9a54 || return 1
+  npx -y firebase-tools@15.37.0 deploy --only functions,firestore:rules,firestore:indexes --project qareeb-b9a54 || return 1
   echo
   echo "Done. The Cloud Functions, the Firestore rules and indexes are published."
 }

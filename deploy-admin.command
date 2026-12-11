@@ -11,11 +11,13 @@ main() {
   bash scripts/install-libraries.sh admin || return 1
   cd admin || return 1
   npm run build || return 1
+  # The Firebase tool's version is fixed: 15.39.0 (10 Dec 2026) failed to
+  # publish with "An unexpected error"; 15.37.0 is the one that worked.
   # Signs in to Firebase the first time (opens the browser: use the Google
   # account that owns the qareeb-b9a54 project); after that it only says who
   # is signed in.
-  npx -y firebase-tools login || return 1
-  npx -y firebase-tools deploy --only hosting --project qareeb-b9a54 || return 1
+  npx -y firebase-tools@15.37.0 login || return 1
+  npx -y firebase-tools@15.37.0 deploy --only hosting --project qareeb-b9a54 || return 1
   echo
   echo "Done. The dashboard is at https://qareeb-b9a54.web.app"
 }

@@ -16,12 +16,14 @@ rem block that cmd parses before running any of them.
   cd admin
   call npm run build
   if errorlevel 1 goto fail
+  rem The Firebase tool's version is fixed: 15.39.0 (10 Dec 2026) failed to
+  rem publish with "An unexpected error"; 15.37.0 is the one that worked.
   rem Signs in to Firebase the first time (opens the browser: use the Google
   rem account that owns the qareeb-b9a54 project); after that it only says who
   rem is signed in.
-  call npx -y firebase-tools login
+  call npx -y firebase-tools@15.37.0 login
   if errorlevel 1 goto fail
-  call npx -y firebase-tools deploy --only hosting --project qareeb-b9a54
+  call npx -y firebase-tools@15.37.0 deploy --only hosting --project qareeb-b9a54
   if errorlevel 1 goto fail
   echo.
   echo Done. The dashboard is at https://qareeb-b9a54.web.app

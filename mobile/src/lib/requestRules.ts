@@ -83,7 +83,29 @@ export const NEXT_STATUS: Partial<Record<RequestStatus, RequestStatus>> = {
   WORKING: 'COMPLETED',
 };
 
-/** Chat is open while the job is active; afterwards the thread is read-only. */
-export function isChatOpen(status: RequestStatus): boolean {
-  return isActiveJob(status);
+/**
+ * The work's warranty: for WARRANTY_DAYS after a job is completed the chat
+ * stays open, so a problem with the work can be raised with the artisan.
+ * Keep in sync with firebase/firestore.rules (chatOpen).
+ */
+export const WARRANTY_DAYS = 5;
+const DAY_MS = 24 * 3600_000;
+
+/** When a completed job's warranty ends (undefined when it has none). */
+export function warrantyEndsAt(r: Pick<ServiceRequest, 'status' | 'completedAt'>): number | undefined {
+  return r.status === 'COMPLETED' && typeof r.completedAt === 'number' ? r.completedAt + WARRANTY_DAYS * DAY_MS : undefined;
+}
+
+/** Whole days left in the warranty, counting today (0 once it has ended). */
+export function warrantyDaysLeft(r: Pick<ServiceRequest, 'status' | 'completedAt'>, now = Date.now()): number {
+  const end = warrantyEndsAt(r);
+  return end && end > now ? Math.ceil((end - now) / DAY_MS) : 0;
+}
+
+/**
+ * Chat is open while the job is active and through the warranty days after it
+ * was completed; afterwards the thread is read-only.
+ */
+export function isChatOpen(r: Pick<ServiceRequest, 'status' | 'completedAt'>, now = Date.now()): boolean {
+  return isActiveJob(r.status) || warrantyDaysLeft(r, now) > 0;
 }

@@ -16,6 +16,7 @@ before(async () => {
 after(() => env.cleanup());
 
 const now = Date.now();
+const DAY = 24 * 3600 * 1000;
 beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -25,7 +26,10 @@ beforeEach(async () => {
     }
     await setDoc(doc(db, 'requests', 'open'), { customerId: 'cust', acceptedArtisanId: 'art', status: 'WORKING', title: 'Leak', createdAt: now, updatedAt: now });
     await setDoc(doc(db, 'requests', 'done'), { customerId: 'cust', acceptedArtisanId: 'art', status: 'COMPLETED', title: 'Leak', createdAt: now, updatedAt: now });
-    for (const r of ['open', 'done']) {
+    // Completed 2 days ago: still in the 5-day warranty. 6 days ago: over.
+    await setDoc(doc(db, 'requests', 'warranty'), { customerId: 'cust', acceptedArtisanId: 'art', status: 'COMPLETED', completedAt: now - 2 * DAY, title: 'Leak', createdAt: now, updatedAt: now });
+    await setDoc(doc(db, 'requests', 'over'), { customerId: 'cust', acceptedArtisanId: 'art', status: 'COMPLETED', completedAt: now - 6 * DAY, title: 'Leak', createdAt: now, updatedAt: now });
+    for (const r of ['open', 'done', 'warranty', 'over']) {
       await setDoc(doc(db, 'requests', r, 'messages', 'm1'), { senderId: 'cust', type: 'text', cipher: 'xyz', v: 1, read: false, createdAt: now });
       await setDoc(doc(db, 'requests', r, 'messages', 'm2'), { senderId: 'art', type: 'image', cipher: 'abc', v: 1, read: false, createdAt: now });
     }
@@ -64,4 +68,16 @@ test('deleting removes the content for good, and only that', async () => {
   await assertFails(updateDoc(msg(as('cust'), 'open', 'm1'), { deleted: false, deletedAt: now }));
   // The read mark still works, by the other side.
   await assertSucceeds(updateDoc(msg(as('art'), 'open', 'm1'), { read: true }));
+});
+
+test('the chat stays open through the 5-day warranty after the job is completed, then closes', async () => {
+  const send = (r, uid, id) => setDoc(msg(as(uid), r, id), { senderId: uid, type: 'text', cipher: 'c', v: 1, read: false, createdAt: now });
+  await assertSucceeds(send('warranty', 'cust', 'w1'));
+  await assertSucceeds(send('warranty', 'art', 'w2'));
+  await assertSucceeds(updateDoc(msg(as('cust'), 'warranty', 'm1'), del));
+  // Not to anyone else, and not once the 5 days are over (or with no completion time).
+  await assertFails(send('warranty', 'other', 'w3'));
+  await assertFails(send('over', 'cust', 'w4'));
+  await assertFails(updateDoc(msg(as('cust'), 'over', 'm1'), del));
+  await assertFails(send('done', 'cust', 'w5'));
 });

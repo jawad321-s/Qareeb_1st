@@ -6,8 +6,9 @@
 // The reporter's identity stays with the admins: the other side is never told.
 // Demo mode keeps nothing.
 import { addDoc, collection } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { config } from '@/lib/config';
-import { getDb } from '@/lib/firebase';
+import { getDb, getFunctionsClient } from '@/lib/firebase';
 import { useAuth } from '@/store/auth';
 import type { UserRole } from '@/types';
 
@@ -56,4 +57,15 @@ export async function submitComplaint(input: ComplaintInput): Promise<void> {
     status: 'open',
     createdAt: Date.now(),
   });
+}
+
+/**
+ * The third phone number or link the app blocked in one chat: Cloud Functions
+ * file it as a complaint about the sender for the team (once per chat; the
+ * other side is not told). Demo mode keeps nothing.
+ */
+export async function reportContactSharing(requestId: string): Promise<void> {
+  const functions = config.useMock ? null : getFunctionsClient();
+  if (!functions) return;
+  await httpsCallable(functions, 'reportContactSharingAttempts')({ requestId });
 }

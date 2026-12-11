@@ -25,6 +25,8 @@
 //                         customers or artisans
 //  • onSupportMessageCreated → the team answered in the support chat: tell the user
 //  • onVerificationUpdated → an artisan's verification approved / rejected (with the reason)
+//  • reportContactSharing → a third blocked phone number / link in one chat
+//                         becomes a complaint for the team (callable)
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -46,6 +48,7 @@ import { deleteOwnAccount, onLoginDeleted, sweepDeletedLogins } from './accountD
 import { notifyVerificationDecision } from './verification.js';
 import { accountExists, resetPasswordWithPhone as resetPassword } from './passwordReset.js';
 import { remindEndingPlans } from './planReminders.js';
+import { reportContactSharing } from './contactSharing.js';
 
 initializeApp();
 const db = getFirestore();
@@ -195,6 +198,12 @@ export const onReviewCreated = onDocumentCreated('reviews/{id}', async (event) =
 });
 
 /** "Delete my account" in the app (after the user re-entered their password). The account is kept, marked deleted. */
+// The app blocked a phone number or link in a chat three times: the team
+// sees it on the Complaints page.
+export const reportContactSharingAttempts = onCall((request) =>
+  reportContactSharing(db, request.auth && { uid: request.auth.uid }, request.data),
+);
+
 export const deleteMyAccount = onCall((request) =>
   deleteOwnAccount(
     db,

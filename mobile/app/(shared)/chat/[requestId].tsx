@@ -16,7 +16,10 @@ import { usePhotoViewer } from '@/components/ui/PhotoViewer';
 import { AnchoredMenu, measureAnchor, type AnchorRect, type Measurable } from '@/components/ui/AnchoredMenu';
 import { useDeleteMessage, useMarkChatRead, useIsFeatured, useMessages, useRequest, useSendMessage, useUser } from '@/hooks/queries';
 import { useToast } from '@/components/feedback/Toast';
-import { isChatOpen } from '@/lib/requestRules';
+import { isChatOpen, warrantyDaysLeft } from '@/lib/requestRules';
+import { CONTACT_ATTEMPTS_REPORTED, hasContactDetails } from '@/lib/contactFilter';
+import { reportContactSharing } from '@/services/complaints.service';
+import { storage } from '@/lib/mmkv';
 import { config } from '@/lib/config';
 import { confirmAction } from '@/lib/confirm';
 import { uploadChatPhoto } from '@/services/media.service';
@@ -59,6 +62,8 @@ export default function Chat() {
   const bubbles = useRef<Record<string, Measurable>>({});
   const win = useWindowDimensions();
   const [sending, setSending] = useState(false);
+  // A phone number or link was in the message: not sent, the sender is told.
+  const [blocked, setBlocked] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   // Where each message sits in the list, to jump to the one a reply quotes.
@@ -72,12 +77,19 @@ export default function Chat() {
   const { data: other } = useUser(otherId);
   const otherFeatured = useIsFeatured(otherId);
   // Once the job is completed or cancelled the thread is kept, read-only.
-  const open = request ? isChatOpen(request.status) : false;
+  const open = request ? isChatOpen(request) : false;
   const byId = useMemo(() => new Map((messages ?? []).map((m) => [m.id, m])), [messages]);
   const otherName = other?.fullName || (me.uid !== request?.customerId ? request?.customerName : '') || '';
 
   const scrollToEnd = () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 200);
   const nameOf = (m?: ChatMessage) => (!m ? '' : m.senderId === me.uid ? t('chat.you') : otherName);
+  // The warranty days after the job was completed (the chat stays open).
+  const warrantyLeft = request?.status === 'COMPLETED' ? warrantyDaysLeft(request) : 0;
+  const warrantyNote = warrantyLeft
+    ? `${t(me.uid === request?.customerId ? 'chat.warrantyCustomer' : 'chat.warrantyArtisan')} ${
+        warrantyLeft === 1 ? t('chat.warrantyLastDay') : warrantyLeft === 2 ? t('chat.warrantyTwoDays') : t('chat.warrantyDays').replace('{days}', String(warrantyLeft))
+      }`
+    : '';
   const previewOf = (m?: ChatMessage) =>
     !m || m.deleted ? t('chat.deleted') : m.locked ? t('chat.locked') : m.type === 'image' ? t('chat.photo') : (m.text ?? '');
 
@@ -132,9 +144,29 @@ export default function Chat() {
   // ── Sending: nothing leaves until the send button (photos first, as one album, then the text).
 
   const canSend = open && !sending && (!!text.trim() || photos.length > 0);
+  // Blocked attempts in this chat, kept on the device; the third is reported
+  // to the team once (a complaint), and retried on the next one if it failed.
+  const noteContactAttempt = () => {
+    const key = `qareeb.contactAttempts.${me.uid}.${requestId}`;
+    const count = Number(storage.getString(key) ?? '0') + 1;
+    storage.set(key, String(count));
+    if (count >= CONTACT_ATTEMPTS_REPORTED && !storage.getString(`${key}.reported`)) {
+      reportContactSharing(requestId!)
+        .then(() => storage.set(`${key}.reported`, '1'))
+        .catch(() => {});
+    }
+  };
+
   const submit = async () => {
     if (!canSend) return;
     const body = text.trim();
+    // Contact details stay out of the chat: nothing is sent, the text stays to edit.
+    if (body && hasContactDetails(body)) {
+      setBlocked(true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      noteContactAttempt();
+      return;
+    }
     const shots = photos;
     const answering = replyTo;
     setText('');
@@ -334,6 +366,12 @@ export default function Chat() {
         {/* Composer — replaced by a notice once the job has ended */}
         {open ? (
           <View style={{ borderTopWidth: 1, borderTopColor: colors.border }}>
+            {/* The work's warranty after the job was completed, to both sides. */}
+            {!!warrantyNote && !blocked && (
+              <Notice icon="shield" color="#F59E0B" textColor={isDark ? '#FCD34D' : '#92400E'} text={warrantyNote} />
+            )}
+            {/* A phone number or link: the message wasn't sent (to the sender only). */}
+            {blocked && <Notice icon="slash" color="#E11D48" textColor={isDark ? '#FDA4AF' : '#9F1239'} text={t('chat.contactBlocked')} />}
             {/* Answering a message: shown above the field until sent or cancelled. */}
             {replyTo && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 10 }}>
@@ -378,7 +416,10 @@ export default function Chat() {
                 <TextArea
                   containerStyle={{ flex: 1 }}
                   value={text}
-                  onChangeText={setText}
+                  onChangeText={(v) => {
+                    setText(v);
+                    if (blocked) setBlocked(false);
+                  }}
                   placeholder={t('chat.message')}
                   placeholderTextColor={colors.muted}
                   style={{ color: colors.fg, fontSize: 15, fontFamily: font('Inter_400Regular'), textAlign: localizedTextAlign(isRTL), maxHeight: 100, paddingVertical: 10 }}
@@ -469,6 +510,21 @@ function Album({ photos, onOpen, onLongPress }: { photos: string[]; onOpen: (i: 
           )}
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+/** A short note above the message field (the warranty days, a message not sent). */
+function Notice({ icon, color, textColor, text }: { icon: IconName; color: string; textColor: string; text: string }) {
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginHorizontal: 12, marginTop: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: color + '66', backgroundColor: color + '1F' }}
+    >
+      <Icon name={icon} size={16} color={textColor} />
+      <Text variant="caption" style={{ flex: 1, color: textColor, lineHeight: 19 }}>
+        {text}
+      </Text>
     </View>
   );
 }

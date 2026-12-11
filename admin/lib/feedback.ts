@@ -10,6 +10,13 @@ import type { Locale } from './i18n';
 
 type Label = { ar: string; en: string };
 
+/** Raised by the app itself (Cloud Functions), not by a person: a third phone
+ *  number or link it blocked in one chat. */
+const CONTACT_SHARING: Label = {
+  ar: 'محاولة مشاركة رقم هاتف أو رابط في المحادثة (3 مرات)',
+  en: 'Tried to share a phone number or link in the chat (3 times)',
+};
+
 const REASONS: Record<'artisan' | 'customer' | 'general', Record<string, Label>> = {
   artisan: {
     no_show: { ar: 'لم يحضر أو تأخّر كثيراً', en: "Didn't show up or was very late" },
@@ -18,6 +25,7 @@ const REASONS: Record<'artisan' | 'customer' | 'general', Record<string, Label>>
     unprofessional: { ar: 'سلوك غير محترم أو غير مهني', en: 'Rude or unprofessional' },
     safety: { ar: 'مخاوف تتعلق بالسلامة', en: 'Safety concern' },
     other: { ar: 'سبب آخر', en: 'Something else' },
+    contact_sharing: CONTACT_SHARING,
   },
   customer: {
     no_show: { ar: 'لم يكن موجوداً أو لم يرد', en: "Wasn't there or didn't answer" },
@@ -26,6 +34,7 @@ const REASONS: Record<'artisan' | 'customer' | 'general', Record<string, Label>>
     false_info: { ar: 'معلومات خاطئة عن العمل أو الموقع', en: 'Wrong job details or location' },
     safety: { ar: 'مخاوف تتعلق بالسلامة', en: 'Safety concern' },
     other: { ar: 'سبب آخر', en: 'Something else' },
+    contact_sharing: CONTACT_SHARING,
   },
   general: {
     app_issue: { ar: 'خلل في التطبيق', en: "Something in the app isn't working" },

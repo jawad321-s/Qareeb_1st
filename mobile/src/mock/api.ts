@@ -318,7 +318,7 @@ export const mockApi = {
     await delay(150);
     const req = requests.find((r) => r.id === requestId);
     // The thread closes when the job ends.
-    if (!req || !isChatOpen(req.status)) throw new Error('chat-closed');
+    if (!req || !isChatOpen(req)) throw new Error('chat-closed');
     const m: ChatMessage = { ...msg, mediaUrl: msg.mediaUrls?.[0] ?? msg.mediaUrl, requestId, id: uid('m'), read: false, createdAt: Date.now() };
     messages = [...messages, m];
     return clone(m);
@@ -328,7 +328,7 @@ export const mockApi = {
   async deleteMessageForAll(requestId: string, messageId: string): Promise<void> {
     await delay(150);
     const req = requests.find((r) => r.id === requestId);
-    if (!req || !isChatOpen(req.status)) throw new Error('chat-closed');
+    if (!req || !isChatOpen(req)) throw new Error('chat-closed');
     messages = messages.map((m) =>
       m.id === messageId ? { id: m.id, requestId: m.requestId, senderId: m.senderId, type: m.type, read: m.read, createdAt: m.createdAt, replyTo: m.replyTo, deleted: true } : m,
     );

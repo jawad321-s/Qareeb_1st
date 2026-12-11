@@ -23,7 +23,7 @@ import { useNow } from '@/hooks/useNow';
  * the first message can be sent). A finished or cancelled job with no messages
  * is left out.
  */
-export const isListed = (c: Conversation) => !!c.lastMessage || isChatOpen(c.request.status);
+export const isListed = (c: Conversation) => !!c.lastMessage || isChatOpen(c.request);
 
 /**
  * The user's chat history: one thread per request with an assigned artisan,
@@ -92,7 +92,7 @@ function ConversationRow({ conversation, myId }: { conversation: Conversation; m
   const { request, lastMessage, otherUserId } = conversation;
   const { data: other } = useUser(otherUserId);
   const featured = useIsFeatured(otherUserId);
-  const open = isChatOpen(request.status);
+  const open = isChatOpen(request);
   const unread = !!lastMessage && !lastMessage.read && lastMessage.senderId !== myId;
   const preview = lastMessage
     ? `${lastMessage.senderId === myId ? t('conv.you') : ''}${

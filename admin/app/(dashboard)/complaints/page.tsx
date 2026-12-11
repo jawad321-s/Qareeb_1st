@@ -125,7 +125,7 @@ function ComplaintCard({
       </div>
 
       <div className="grid gap-3 text-sm sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-        <Party label={t('comp.from')} name={c.reporter} role={c.reporterRole} phone={c.reporterPhone} />
+        <Party label={t('comp.from')} name={c.reporterId === 'system' ? t('comp.system') : c.reporter} role={c.reporterRole} phone={c.reporterPhone} />
         {kind !== 'general' && (
           <>
             <ArrowLeftRight className="hidden h-4 w-4 text-muted sm:block rtl:rotate-180" />

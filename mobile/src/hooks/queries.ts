@@ -336,7 +336,7 @@ export function useUnreadChats(user: Pick<AppUser, 'uid' | 'role'> | null) {
     enabled: !!user,
     refetchInterval: 30_000,
     select: (list) =>
-      list.filter((c) => isChatOpen(c.request.status) && c.lastMessage && !c.lastMessage.read && c.lastMessage.senderId !== user?.uid).length,
+      list.filter((c) => isChatOpen(c.request) && c.lastMessage && !c.lastMessage.read && c.lastMessage.senderId !== user?.uid).length,
   });
 }
 

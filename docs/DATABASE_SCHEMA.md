@@ -154,6 +154,11 @@ Featured artisans; defaults in brackets): `featuredMinJobs` (10) and
 ### Subcollection `requests/{id}/messages/{messageId}`
 `{ id, senderId, type: 'text'|'image'|'voice', text?, mediaUrl?, durationMs?, read, createdAt }`
 
+The chat is open while the job is in progress and for 5 days after it was
+completed (`completedAt`), the work's warranty; then it is read-only. A message
+with a phone number, a link, an e-mail or a social account is not sent (checked
+in the app before it is encrypted).
+
 ---
 
 ## `offers/{offerId}`
@@ -181,6 +186,12 @@ Featured artisans; defaults in brackets): `featuredMinJobs` (10) and
 
 ## `complaints/{id}`
 `{ id, reporterId, targetId, requestId?, reason, description, status: 'open'|'reviewing'|'resolved', createdAt }`
+
+Reason `contact_sharing` is raised by the app itself, not by a person: after
+the third phone number or link the app blocked in one chat, Cloud Functions
+(`reportContactSharingAttempts`) file it about the sender, with
+`reporterId: 'system'` and the id `contact_{requestId}_{uid}` (once per person
+per chat). Only admins can read it.
 
 ## `verificationRequests/{id}`
 `{ id, artisanId, documents, status, reviewerId?, note?, createdAt, reviewedAt? }`

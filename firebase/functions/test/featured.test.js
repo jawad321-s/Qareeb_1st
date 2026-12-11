@@ -269,3 +269,17 @@ test("the times that count are the server's: a completion dated ahead is brought
   // The customer calling it off is not the artisan's doing.
   assert.deepEqual(await recordJobEnd(db, 'rj4', { status: 'CANCELLED', cancelledBy: 'c', acceptedArtisanId: 'x' }, t), {});
 });
+
+test('the hourly check gives the badge to an artisan who meets the conditions when the count after their job was missed', async () => {
+  const t = Date.now() + 400 * DAY;
+  // 11 completed jobs and 4.5 stars, but nothing counted them (a missed event).
+  await artisan('missed', 7, { completedJobs: 0 });
+  await jobs('missed', 11);
+  await rate('missed', 5, 4);
+  assert.notEqual((await profile('missed')).featured, true);
+  await reviewFeatured(db, t);
+  const p = await profile('missed');
+  assert.equal(p.featured, true);
+  assert.equal(p.completedJobs, 11);
+  assert.ok((await inbox('missed')).some((n) => n.type === 'becameFeatured'));
+});

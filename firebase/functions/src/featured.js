@@ -3,6 +3,7 @@
 // Everything is counted here from the requests and the reviews themselves
 // (artisans cannot write them), never from a figure the app reports.
 import { AggregateField } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
 import {
   FEATURED_GRACE_DAYS,
   FEATURED_KEEP_DAYS,
@@ -189,9 +190,12 @@ export async function recordJobEnd(db, requestId, after, now = Date.now()) {
 }
 
 /**
- * Hourly (from dispatchTick): every featured artisan is checked again, so the
- * warning comes once their last days fall short and the badge goes after the
- * grace days, even with no new job or review. Returns null between runs.
+ * Hourly (from dispatchTick): every artisan is counted again. A featured one
+ * is warned once their last days fall short and loses the badge after the
+ * grace days, even with no new job or review; and one who meets the
+ * conditions gets it even if the count after their job or review was missed
+ * (it ran only then before). One artisan failing doesn't stop the others.
+ * Returns null between runs.
  */
 export async function reviewFeatured(db, now = Date.now()) {
   const marker = db.collection('meta').doc('featuredReview');
@@ -199,13 +203,17 @@ export async function reviewFeatured(db, now = Date.now()) {
   if (now - last < CHECK_EVERY_MS) return null;
   await marker.set({ at: now });
   const criteria = await featuredCriteria(db);
-  const featured = await db.collection('artisanProfiles').where('featured', '==', true).get();
+  const artisans = await db.collection('artisanProfiles').get();
   const events = {};
-  for (const d of featured.docs) {
-    const r = await refreshArtisanStats(db, d.id, criteria, now);
-    if (r?.event) events[r.event] = (events[r.event] ?? 0) + 1;
+  for (const d of artisans.docs) {
+    try {
+      const r = await refreshArtisanStats(db, d.id, criteria, now);
+      if (r?.event) events[r.event] = (events[r.event] ?? 0) + 1;
+    } catch (e) {
+      logger.error('Featured check failed', { artisanId: d.id, error: String(e) });
+    }
   }
-  return { checked: featured.size, ...events };
+  return { checked: artisans.size, ...events };
 }
 
 /**

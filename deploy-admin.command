@@ -19,4 +19,7 @@ main() {
   echo
   echo "Done. The dashboard is at https://qareeb-b9a54.web.app"
 }
-if ! main "$@"; then echo; echo "Something went wrong. Take a screenshot of this window and send it."; read -r -p "Press Enter to close."; exit 1; fi; exit 0
+if ! main "$@"; then
+  # Firebase writes why it failed to firebase-debug.log: show its end.
+  for f in admin/firebase-debug.log; do [ -f "$(dirname "$0")/$f" ] && { echo; echo "---- $f ----"; tail -n 30 "$(dirname "$0")/$f"; }; done
+  echo; echo "Something went wrong. Take a screenshot of this window and send it."; read -r -p "Press Enter to close."; exit 1; fi; exit 0

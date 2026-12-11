@@ -30,6 +30,12 @@ rem block that cmd parses before running any of them.
 )
 
 :fail
+rem Firebase writes why it failed to firebase-debug.log: show its end.
+if exist firebase-debug.log (
+  echo.
+  echo ---- firebase-debug.log ----
+  powershell -NoProfile -Command "Get-Content -Tail 30 firebase-debug.log"
+)
 echo.
 echo Something went wrong. Take a screenshot of this window and send it.
 pause

@@ -19,5 +19,8 @@ main() {
   echo
   echo "Done. The Cloud Functions, the Firestore rules and indexes are published."
 }
-if ! main "$@"; then echo; echo "Something went wrong. Take a screenshot of this window and send it."; read -r -p "Press Enter to close."; exit 1; fi
+if ! main "$@"; then
+  # Firebase writes why it failed to firebase-debug.log: show its end.
+  for f in firebase/firebase-debug.log; do [ -f "$(dirname "$0")/$f" ] && { echo; echo "---- $f ----"; tail -n 30 "$(dirname "$0")/$f"; }; done
+  echo; echo "Something went wrong. Take a screenshot of this window and send it."; read -r -p "Press Enter to close."; exit 1; fi
 read -r -p "Press Enter to close."; exit 0

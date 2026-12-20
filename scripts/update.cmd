@@ -13,7 +13,7 @@ if errorlevel 1 (
 )
 git rev-parse --git-dir >nul 2>&1
 if errorlevel 1 (
-  echo This folder was not downloaded with git clone. See docs\RUN_LOCAL.md.
+  echo This folder was not downloaded with git clone: download it again with git clone.
   exit /b 1
 )
 

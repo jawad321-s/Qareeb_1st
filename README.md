@@ -44,20 +44,6 @@ Moving Services
 | [`mobile/`](./mobile) | Expo SDK 58 · React Native 0.88 · Expo Router · NativeWind | Customer **and** Artisan apps (role-based) |
 | [`admin/`](./admin) | Next.js 15 · Tailwind · shadcn/ui · Recharts | Enterprise admin dashboard |
 | [`firebase/`](./firebase) | Firestore · Storage · Auth · FCM | Backend: security rules, indexes, seed data |
-| [`docs/`](./docs) | Markdown | Architecture, schema, design system, flows |
-
----
-
-## 📚 Documentation
-
-| Doc | Description |
-|---|---|
-| [Architecture](./docs/ARCHITECTURE.md) | System design, layers, data flow, module map |
-| [Database Schema](./docs/DATABASE_SCHEMA.md) | Firestore collections, relationships, indexes |
-| [Design System](./docs/DESIGN_SYSTEM.md) | Colors, typography, spacing, components, motion |
-| [User Flows](./docs/USER_FLOWS.md) | Auth, request lifecycle, offers, chat, ratings |
-| [Integration](./docs/INTEGRATION.md) | Mobile ↔ Admin shared Firestore backend, mock/live switch |
-| [Run Locally (عربي)](./docs/RUN_LOCAL.md) | First-time setup: download the project, run the app on your phone and the admin dashboard |
 
 ---
 
@@ -69,7 +55,6 @@ Moving Services
 > latest version from GitHub and installs libraries when they change. The admin
 > dashboard is also published at https://qareeb-b9a54.web.app (`deploy-admin.cmd`
 > updates it).
-> Step-by-step Arabic guide: [docs/RUN_LOCAL.md](./docs/RUN_LOCAL.md).
 
 ### Prerequisites
 - Node.js ≥ 22.13 (Expo SDK 58), npm ≥ 10
@@ -110,8 +95,6 @@ Qareeb's UI is engineered to feel like a premium consumer product — inspired b
 - ✨ Glassmorphism, gradient accents, rounded cards
 - 🎞️ Reanimated micro-interactions, skeleton & shimmer loading
 - 🔤 Premium type scale and generous, professional spacing
-
-See the [Design System](./docs/DESIGN_SYSTEM.md) for the full token set.
 
 ---
 

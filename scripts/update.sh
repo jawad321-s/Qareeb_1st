@@ -17,7 +17,7 @@ main() {
     return 1
   fi
   if ! git rev-parse --git-dir >/dev/null 2>&1; then
-    echo "This folder was not downloaded with git clone. See docs/RUN_LOCAL.md."
+    echo "This folder was not downloaded with git clone: download it again with git clone."
     return 1
   fi
 

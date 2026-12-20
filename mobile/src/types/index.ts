@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Qareeb — shared domain types
-// Mirrors the Firestore schema in docs/DATABASE_SCHEMA.md
+// Mirrors the Firestore schema (collections and their fields)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type Locale = 'ar' | 'en';

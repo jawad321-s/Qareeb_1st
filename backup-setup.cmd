@@ -4,7 +4,10 @@ rem (Firestore) of the qareeb-b9a54 project. Run it once: a backup every day,
 rem kept 7 days, and one every Friday, kept 14 weeks. Google keeps the backups
 rem (nothing is stored on this computer). Running it again only shows the
 rem schedules and the backups taken so far. The first time it asks to sign in
-rem to Firebase. How to restore: docs\FIREBASE_SETUP.md.
+rem to Firebase. To restore one: npx firebase-tools firestore:backups:list
+rem --location eur3 --project qareeb-b9a54, then npx firebase-tools
+rem firestore:databases:restore --database restored --backup <its name>
+rem --project qareeb-b9a54.
 title Qareeb - Database backups
 cd /d "%~dp0firebase"
 
